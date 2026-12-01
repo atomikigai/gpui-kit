@@ -1787,7 +1787,13 @@ impl WindowSelectionState {
             .borrow()
             .values()
             .filter_map(|registration| registration.participant.upgrade())
-            .filter_map(|participant| participant.update(cx, |state, cx| state.clear_state(cx)))
+            .filter_map(|participant| {
+                participant
+                    .read(cx)
+                    .has_selection_to_clear()
+                    .then(|| participant.update(cx, |state, cx| state.clear_state(cx)))
+                    .flatten()
+            })
             .collect()
     }
 
@@ -1915,7 +1921,13 @@ impl WindowSelectionState {
             .borrow()
             .values()
             .filter_map(|registration| registration.participant.upgrade())
-            .filter_map(|participant| participant.update(cx, |state, cx| state.clear_state(cx)))
+            .filter_map(|participant| {
+                participant
+                    .read(cx)
+                    .has_selection_to_clear()
+                    .then(|| participant.update(cx, |state, cx| state.clear_state(cx)))
+                    .flatten()
+            })
             .collect();
         self.pending_extension_anchor = pending_extension_anchor;
         handlers

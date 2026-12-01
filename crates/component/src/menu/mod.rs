@@ -8,6 +8,7 @@ mod popup_menu;
 
 pub use app_menu_bar::AppMenuBar;
 pub use context_menu::{ContextMenu, ContextMenuExt, ContextMenuState, ShowContextMenu};
+#[cfg(feature = "full")]
 pub(crate) use context_menu::{KeyboardTrigger, open_from_keyboard};
 pub use dropdown_menu::DropdownMenu;
 pub(crate) use menu_item::MenuItemElement;

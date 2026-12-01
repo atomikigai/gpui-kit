@@ -19,18 +19,20 @@ workspace = true
 default = ["gpui-pre", "component", "assets", "x11", "web-threads"]
 # The default engine, Zed's GPUI through the `gpui-pre` crates. Turn default
 # features off and enable `gpui-fast` instead to build without it.
-gpui-pre = ["dep:gpui", "dep:gpui_platform", "dep:gpui_web", "gpui-base/gpui-pre", "gpui-component?/gpui-pre", "gpui-kit-assets?/gpui-pre"]
+gpui-pre = ["dep:gpui", "dep:gpui_platform", "dep:gpui_web", "gpui-base/gpui-pre", "gpui-base/full", "gpui-component?/gpui-pre", "gpui-kit-assets?/gpui-pre"]
 # Linux and FreeBSD keep Wayland enabled when X11 is omitted.
 x11 = ["gpui_platform?/x11", "gpui-fast-platform?/x11"]
 # Run the browser platform on Web Workers. It needs a nightly toolchain with
 # `build-std` and atomics; leave it out to build for wasm32 on stable Rust.
 web-threads = ["gpui_platform?/multithreaded", "gpui_web?/multithreaded", "gpui-fast-platform?/multithreaded", "gpui-fast-web?/multithreaded"]
 # Select GPUI Fast across the core, platforms, and already-enabled layers.
-gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform", "dep:gpui-fast-web", "gpui-base/gpui-fast", "gpui-component?/gpui-fast", "gpui-kit-assets?/gpui-fast"]
+gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform", "dep:gpui-fast-web", "gpui-base/gpui-fast", "gpui-base/full", "gpui-component?/gpui-fast", "gpui-kit-assets?/gpui-fast"]
 # The styled component library, `gpui_kit::component`. Initializes `gpui-base` too.
-component = ["dep:gpui-component"]
+component = ["dep:gpui-component", "gpui-component/full"]
+# Lean core of `gpui-component` without charts, tables, dock, diff, or calendar.
+component-core = ["dep:gpui-component"]
 # The default icon set for `gpui-component`, `gpui_kit::assets`.
-assets = ["dep:gpui-kit-assets"]
+assets = ["dep:gpui-kit-assets", "gpui-kit-assets/default-icons", "gpui-kit-assets/all-icons"]
 # GPUI's test harness, native-platform rendering, and Kit UI test helpers.
 test-support = ["gpui?/test-support", "gpui_platform?/test-support", "gpui-base/test-support", "gpui-component?/test-support", "gpui-fast?/test-support", "gpui-fast-platform?/test-support"]
 # Frame-event instrumentation remains opt-in for performance builds.

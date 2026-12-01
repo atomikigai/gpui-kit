@@ -10,7 +10,7 @@ use gpui_base::{Progress as BaseProgress, Transition, transition};
 use instant::Duration;
 use std::f32::consts::TAU;
 
-use crate::plot::shape::{Arc, ArcData};
+use gpui_base::plot::shape::{Arc, ArcData};
 
 /// A circular progress indicator element.
 #[derive(IntoElement)]

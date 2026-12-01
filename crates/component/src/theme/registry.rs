@@ -209,7 +209,7 @@ impl ThemeRegistry {
             .collect();
     }
 
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(all(not(target_family = "wasm"), feature = "theme-watch"))]
     fn _watch_themes_dir(themes_dir: PathBuf, cx: &mut App) -> anyhow::Result<()> {
         use notify::Watcher as _;
 
@@ -255,6 +255,11 @@ impl ThemeRegistry {
         })
         .detach();
 
+        Ok(())
+    }
+
+    #[cfg(all(not(target_family = "wasm"), not(feature = "theme-watch")))]
+    fn _watch_themes_dir(_themes_dir: PathBuf, _cx: &mut App) -> anyhow::Result<()> {
         Ok(())
     }
 

@@ -2,9 +2,11 @@ use anyhow::anyhow;
 use gpui::{AssetSource, Result, SharedString};
 use std::borrow::Cow;
 
+#[cfg(feature = "default-icons")]
 include!(concat!(env!("OUT_DIR"), "/default_assets.rs"));
 
 /// Explicitly embed the complete Lucide and GPUI Kit icon catalog.
+#[cfg(feature = "all-icons")]
 #[derive(rust_embed::RustEmbed)]
 #[folder = "assets"]
 #[include = "icons/**/*.svg"]
@@ -38,5 +40,7 @@ macro_rules! impl_asset_source {
     };
 }
 
+#[cfg(feature = "default-icons")]
 impl_asset_source!(Assets);
+#[cfg(feature = "all-icons")]
 impl_asset_source!(AllAssets);

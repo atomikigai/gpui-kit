@@ -25,7 +25,10 @@ name = "text_view_scroll"
 harness = false
 
 [features]
-default = ["gpui-pre"]
+default = ["gpui-pre", "full"]
+# Full base component behavior catalog (calendar, dock, table, tree, combobox, color picker, etc.).
+# Disable default features and enable only `gpui-pre` (or `gpui-fast`) for the lean core.
+full = ["dep:jiff"]
 # The default engine, Zed's GPUI through the `gpui-pre` crates. Turn default
 # features off and enable `gpui-fast` instead to build without it.
 gpui-pre = ["dep:gpui"]
@@ -47,7 +50,7 @@ image = { version = "0.25", default-features = false, optional = true }
 gpui_macros.workspace = true
 instant.workspace = true
 itertools = "0.14.0"
-jiff = "1.0"
+jiff = { version = "1.0", optional = true }
 lsp-types.workspace = true
 markdown = { version = "1.0.0", features = ["serde"] }
 html5ever = "0.27"
@@ -74,7 +77,7 @@ smol.workspace = true
 [target.'cfg(target_family = "wasm")'.dependencies]
 async-channel = "2.3.1"
 # Read the current date from the browser, as `CalendarState::new` does.
-jiff = { version = "1.0", features = ["js"] }
+jiff = { version = "1.0", features = ["js"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 raw-window-handle.workspace = true

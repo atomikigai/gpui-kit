@@ -6,7 +6,7 @@ use crate::{
     Size, StyleSized, StyledExt,
     button::ButtonIcon,
     h_flex,
-    select::Caret,
+    icon::Caret,
     spinner::Spinner,
     styled::{FocusLine, focus_style, is_focus_visible},
     tooltip::{ManagedTooltipExt as _, Tooltip},

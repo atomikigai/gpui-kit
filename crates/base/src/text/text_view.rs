@@ -308,7 +308,7 @@ impl TextView {
     /// Create new TextView with managed state.
     pub fn new(state: &Entity<TextViewState>) -> Self {
         Self {
-            id: ElementId::Name(state.entity_id().to_string().into()),
+            id: ElementId::View(state.entity_id()),
             state: Some(state.clone()),
             format: None,
             text: None,
@@ -854,7 +854,7 @@ impl Element for TextView {
             let default_text = self.text.clone().unwrap_or_default();
 
             let state = window.use_keyed_state(
-                SharedString::from(format!("{}/state", self.id)),
+                ElementId::NamedChild(Arc::new(self.id.clone()), SharedString::new_static("state")),
                 cx,
                 move |_, cx| {
                     if default_format == TextViewFormat::Markdown {
