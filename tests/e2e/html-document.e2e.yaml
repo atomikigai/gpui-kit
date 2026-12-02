@@ -1,0 +1,14 @@
+schema_version: 2
+id: html-document
+adapter: desktop
+timeout_ms: 120000
+covers:
+  - "crates/html/**"
+  - "crates/kit/examples/html_document.rs"
+display:
+  width: 1280
+  height: 800
+launch:
+  command: ["${repo}/target/debug/app"]
+steps:
+  - wait text "Inicio"

@@ -1,0 +1,15 @@
+schema_version: 2
+id: fork-starter
+adapter: desktop
+timeout_ms: 120000
+covers:
+  - "examples/fork-starter/**"
+  - "crates/kit/**"
+  - "vendor/**"
+display:
+  width: 1280
+  height: 800
+launch:
+  command: ["${repo}/target/debug/app"]
+steps:
+  - wait text "Inicio"

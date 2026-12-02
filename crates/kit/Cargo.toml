@@ -112,10 +112,15 @@ gpui-fast = { workspace = true, features = ["test-support"] }
 jiff = "1.0"
 lsp-types.workspace = true
 serde_json.workspace = true
+ureq = "3"
 
 [[example]]
 name = "data_table_workflows"
 required-features = ["component", "assets"]
+
+[[example]]
+name = "html_document"
+required-features = ["component-core", "html-document"]
 
 [[test]]
 name = "ui"
