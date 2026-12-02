@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 
+use crate::desktop_shell::{Named as _, cortana_tokens};
 use crate::{
     ActiveTheme, Icon, IconName, InteractiveElementExt as _, Sizable as _, StyledExt, h_flex,
 };
@@ -10,9 +11,9 @@ use gpui::Subscription;
 use gpui::{
     AnyElement, App, Background, ClickEvent, Context, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Rgba,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions, Window,
-    WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, linear_color_stop,
-    linear_gradient, prelude::FluentBuilder as _, px, rems,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions,
+    Window, WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div,
+    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, rems, rgb, white,
 };
 use gpui_base::TestSupportExt as _;
 use smallvec::SmallVec;
@@ -48,6 +49,32 @@ pub struct TitleBar {
     style: StyleRefinement,
     children: SmallVec<[AnyElement; 1]>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    cortana_labels: Option<WindowControlLabels>,
+}
+
+/// Localized button labels and tooltips for the Cortana title bar.
+#[derive(Clone)]
+pub struct WindowControlLabels {
+    minimize: SharedString,
+    maximize: SharedString,
+    restore: SharedString,
+    close: SharedString,
+}
+
+impl WindowControlLabels {
+    pub fn new(
+        minimize: impl Into<SharedString>,
+        maximize: impl Into<SharedString>,
+        restore: impl Into<SharedString>,
+        close: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            minimize: minimize.into(),
+            maximize: maximize.into(),
+            restore: restore.into(),
+            close: close.into(),
+        }
+    }
 }
 
 impl TitleBar {
@@ -57,6 +84,16 @@ impl TitleBar {
             style: StyleRefinement::default(),
             children: SmallVec::new(),
             on_close_window: None,
+            cortana_labels: None,
+        }
+    }
+
+    /// Use the Cortana palette and 44-pixel shell chrome for this title bar.
+    /// The supplied labels are used for both accessibility and tooltips.
+    pub fn cortana(labels: WindowControlLabels) -> Self {
+        Self {
+            cortana_labels: Some(labels),
+            ..Self::new()
         }
     }
 
@@ -183,6 +220,15 @@ impl ControlIcon {
         }
     }
 
+    fn label(&self, labels: &WindowControlLabels) -> SharedString {
+        match self {
+            Self::Minimize => labels.minimize.clone(),
+            Self::Restore => labels.restore.clone(),
+            Self::Maximize => labels.maximize.clone(),
+            Self::Close { .. } => labels.close.clone(),
+        }
+    }
+
     fn icon(&self) -> IconName {
         match self {
             Self::Minimize => IconName::WindowMinimize,
@@ -236,6 +282,7 @@ impl ControlIcon {
 #[derive(IntoElement)]
 struct WindowControl {
     icon: ControlIcon,
+    cortana_label: Option<SharedString>,
     /// The share of a rounded window corner this button covers. GPUI clips
     /// children to a rectangle, so the title bar's rounding does not reach
     /// the hover and active backgrounds.
@@ -247,9 +294,33 @@ impl RenderOnce for WindowControl {
         let is_linux = cfg!(target_os = "linux");
         let is_windows = cfg!(target_os = "windows");
         let icon = self.icon;
-        let hover_fg = icon.hover_fg(cx);
-        let hover_bg = icon.hover_bg(cx);
-        let active_bg = icon.active_bg(cx);
+        let (width, foreground, hover_fg, hover_bg, active_bg) = if self.cortana_label.is_some() {
+            let tokens = cortana_tokens(cx);
+            let hover_fg = if icon.is_close() {
+                white()
+            } else {
+                tokens.text_2
+            };
+            let hover_bg = if icon.is_close() {
+                rgb(0xC42B1C).into()
+            } else {
+                tokens.hover
+            };
+            let active_bg = if icon.is_close() {
+                hover_bg
+            } else {
+                tokens.active
+            };
+            (px(44.), tokens.text_2, hover_fg, hover_bg, active_bg)
+        } else {
+            (
+                TITLE_BAR_HEIGHT,
+                cx.theme().foreground,
+                icon.hover_fg(cx),
+                icon.hover_bg(cx),
+                icon.active_bg(cx),
+            )
+        };
         let clicked = icon.clone();
         let on_close_window = match &icon {
             ControlIcon::Close { on_close_window } => on_close_window.clone(),
@@ -260,7 +331,7 @@ impl RenderOnce for WindowControl {
             .id(icon.id())
             .test_support()
             .flex()
-            .w(TITLE_BAR_HEIGHT)
+            .w(width)
             .h_full()
             .flex_shrink_0()
             .justify_center()
@@ -268,7 +339,8 @@ impl RenderOnce for WindowControl {
             .items_center()
             .rounded_tl(self.corner_radii.top_left)
             .rounded_tr(self.corner_radii.top_right)
-            .text_color(cx.theme().foreground)
+            .text_color(foreground)
+            .when_some(self.cortana_label, |button, label| button.labeled(label))
             .hover(|style| style.bg(hover_bg).text_color(hover_fg))
             .active(|style| style.bg(active_bg).text_color(hover_fg))
             .when(is_windows, |this| {
@@ -332,6 +404,7 @@ struct WindowControls {
     /// edge of the title bar, its top-right radius at the right edge.
     corner_radii: Corners<Pixels>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
+    cortana_labels: Option<WindowControlLabels>,
 }
 
 impl RenderOnce for WindowControls {
@@ -368,22 +441,27 @@ impl RenderOnce for WindowControls {
             .items_center()
             .flex_shrink_0()
             .h_full()
-            .children(
-                buttons
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, button)| WindowControl {
-                        icon: match button {
-                            WindowButton::Minimize => ControlIcon::minimize(),
-                            WindowButton::Maximize if window.is_maximized() => {
-                                ControlIcon::restore()
-                            }
-                            WindowButton::Maximize => ControlIcon::maximize(),
-                            WindowButton::Close => ControlIcon::close(self.on_close_window.clone()),
-                        },
-                        corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
-                    }),
-            )
+            .when(self.cortana_labels.is_some() && count > 0, |controls| {
+                controls
+                    .border_l_1()
+                    .border_color(cx.theme().title_bar_border)
+            })
+            .children(buttons.into_iter().enumerate().map(|(ix, button)| {
+                let icon = match button {
+                    WindowButton::Minimize => ControlIcon::minimize(),
+                    WindowButton::Maximize if window.is_maximized() => ControlIcon::restore(),
+                    WindowButton::Maximize => ControlIcon::maximize(),
+                    WindowButton::Close => ControlIcon::close(self.on_close_window.clone()),
+                };
+                WindowControl {
+                    cortana_label: self
+                        .cortana_labels
+                        .as_ref()
+                        .map(|labels| icon.label(labels)),
+                    icon,
+                    corner_radii: control_corner_radii(ix, count, self.corner_radii, rtl),
+                }
+            }))
     }
 }
 
@@ -419,6 +497,7 @@ impl RenderOnce for TitleBar {
         let is_web = cfg!(target_family = "wasm");
         let is_linux = cfg!(target_os = "linux");
         let is_macos = cfg!(target_os = "macos");
+        let cortana = self.cortana_labels.is_some();
 
         let state = window.use_state(cx, |_window, _state_cx| TitleBarState {
             should_move: false,
@@ -460,11 +539,13 @@ impl RenderOnce for TitleBar {
                 .when(is_linux, |this| this.flex_row())
                 .items_center()
                 .justify_between()
-                .h(TITLE_BAR_HEIGHT)
+                .h(if cortana { px(44.) } else { TITLE_BAR_HEIGHT })
                 // macOS draws its traffic lights on the left whatever the
                 // direction; elsewhere the padding is on the start edge.
                 .map(|this| {
-                    if is_macos || is_linux {
+                    if cortana && !is_macos {
+                        this.pl_0()
+                    } else if is_macos || is_linux {
                         this.pl(TITLE_BAR_LEFT_PADDING)
                     } else {
                         this.ps(TITLE_BAR_LEFT_PADDING, cx)
@@ -478,6 +559,7 @@ impl RenderOnce for TitleBar {
                     cx.theme().title_bar,
                     cx.theme().background,
                 ))
+                .when(cortana, |bar| bar.bg(cx.theme().title_bar))
                 .refine_style(&self.style)
                 .when(is_linux, |this| {
                     this.on_double_click(|_, window, _| window.zoom_window())
@@ -532,6 +614,7 @@ impl RenderOnce for TitleBar {
                         buttons: button_layout.left,
                         corner_radii: start_corner,
                         on_close_window: self.on_close_window.clone(),
+                        cortana_labels: self.cortana_labels.clone(),
                     })
                 })
                 .child(
@@ -541,6 +624,7 @@ impl RenderOnce for TitleBar {
                         .justify_between()
                         .flex_shrink_0()
                         .flex_1()
+                        .when(cortana, |bar| bar.items_stretch())
                         .when(!is_web, |this| {
                             this.window_control_area(WindowControlArea::Drag)
                                 .when(window.is_fullscreen(), |this| this.ps(rems(0.75), cx))
@@ -568,6 +652,7 @@ impl RenderOnce for TitleBar {
                     buttons: button_layout.right,
                     corner_radii: end_corner,
                     on_close_window: self.on_close_window,
+                    cortana_labels: self.cortana_labels,
                 }),
         )
     }

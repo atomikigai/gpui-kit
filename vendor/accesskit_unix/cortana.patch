@@ -1,0 +1,30 @@
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -191,15 +191,23 @@
+     let messages = UnboundedReceiverStream::new(rx).fuse();
+     pin!(messages);
+ 
+-    let mut atspi_bus = None;
++    // Cortana: a process given its own AT-SPI bus, as on a private display, was asked for
++    // its tree; it needs no session-wide `IsEnabled`, and does not follow it.
++    let forced = std::env::var("AT_SPI_BUS_ADDRESS").is_ok_and(|address| !address.is_empty());
++    let mut atspi_bus = if forced {
++        map_or_ignoring_recoverable_error(Bus::new(&session_bus, executor).await, None, Some)?
++    } else {
++        None
++    };
+     let mut adapters: Vec<AdapterEntry> = Vec::new();
+ 
+     loop {
+         select! {
+             change = changes.next() => {
+-                atspi_bus = bus_after_status_change(change, &session_bus, executor).await?;
+-                sync_adapters(&mut adapters, &atspi_bus);
+-
++                if !forced {
++                    atspi_bus = bus_after_status_change(change, &session_bus, executor).await?;
++                    sync_adapters(&mut adapters, &atspi_bus);
++                }
+             }
+             message = messages.next() => {
+                 if let Some(message) = message {

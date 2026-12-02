@@ -61,6 +61,7 @@ pub mod combobox;
 #[cfg(feature = "full")]
 pub mod command;
 pub mod description_list;
+pub mod desktop_shell;
 pub mod dialog;
 #[cfg(feature = "full")]
 pub mod diff;

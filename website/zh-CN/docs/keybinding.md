@@ -61,7 +61,7 @@ Handler 使用 GPUI 的常规签名，例如 `on_action_save_document`。这里�
 | `up`、`escape`、`space`、`backspace` | 具名按键。 |
 | `cmd-k left` | 连续按两次：平台修饰键加 K，然后 Left。 |
 
-GPUI 还识别 `fn`、`ctrl`、`alt`、`shift`、`cmd`、`super` 与 `win`。`KeyBinding::new` 要求显式指定 modifier；跨平台 Command/Control 快捷键应根据 `cx.platform_info().is_mac()` 选择 `cmd` 或 `ctrl`。动态字符串或 `secondary` 别名需要通过 `KeyBinding::load(..., cx)` 加载，以便按运行时操作系统解析；单个按键使用 `Keystroke::parse_with_os(keys, cx.platform_info().os)`。所有平台都必须使用 Control 时才写 `ctrl`。大写 ASCII 字母如 `A` 表示 Shift+A，显式写 `shift-a` 更容易阅读。如果按键字符串或 context predicate 无法解析，`KeyBinding::new` 会 **panic**；静态定义应便于检查，用户输入则要先验证。
+使用 `gpui_kit::try_key_binding("secondary-k", FocusSearch, Some("Search"), cx)?`，即可根据运行时平台选择 Command 或 Control，并将解析错误返回给调用方。浏览器构建也可以使用这个方法。[应用补丁后的原生后端](./gpui-patches.md)支持在 `KeyBinding::new` 中使用 `secondary-`。使用 crates.io 后端或 GPUI Fast 时，请在该构造函数中明确指定修饰键。ASCII 大写字母（例如 `A`）表示 Shift+A。
 
 操作系统或窗口管理器可能先于 GPUI 占用快捷键。应在每个支持的平台测试预定组合，尤其是 `cmd`/`super`/`win` 组合以及 `alt-f4` 等系统快捷键。Binding 能成功解析，并不代表按键事件一定会到达应用。
 

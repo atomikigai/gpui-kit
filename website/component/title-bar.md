@@ -16,6 +16,18 @@ use gpui_kit::component::TitleBar;
 
 ## Usage
 
+### Cortana desktop shell
+
+Call `apply_cortana_theme(cx)` after setting the active theme mode, and again after changing modes. The preset shares the standard title bar's dragging, double-click, and platform window controls. Supply localized names for the controls and use `TitleBar::window_options()` to configure the window.
+
+```rust
+use gpui_kit::component::{TitleBar, WindowControlLabels, desktop_shell::apply_cortana_theme};
+
+apply_cortana_theme(cx);
+TitleBar::cortana(WindowControlLabels::new("Minimize", "Maximize", "Restore", "Close Mail"))
+    .child(div().child("Mail"))
+```
+
 ### Basic Title Bar
 
 ```rust

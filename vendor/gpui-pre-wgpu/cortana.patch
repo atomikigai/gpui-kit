@@ -1,0 +1,897 @@
+diff -ruN a/src/shaders_storage.wgsl b/src/shaders_storage.wgsl
+--- a/src/shaders_storage.wgsl	2006-07-23 20:21:28.000000000 -0500
++++ b/src/shaders_storage.wgsl	2026-12-01 08:36:59.690199984 -0500
+@@ -28,11 +28,11 @@
+ }
+ 
+ fn load_path_curve(index: u32) -> PathCurve {
+-    return b_path_curves[index];
++    return b_path_curves[globals.path_curve_base + index];
+ }
+ 
+ fn load_path_paint(index: u32) -> PathPaint {
+-    return b_path_paints[index];
++    return b_path_paints[globals.path_paint_base + index];
+ }
+ 
+ fn load_underline(instance_id: u32) -> Underline {
+diff -ruN a/src/wgpu_atlas.rs b/src/wgpu_atlas.rs
+--- a/src/wgpu_atlas.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/wgpu_atlas.rs	2026-12-01 08:38:03.531644559 -0500
+@@ -123,6 +123,16 @@
+     fn remove(&self, key: &AtlasKey) {
+         self.0.lock().remove(key);
+     }
++
++    fn update_strided(
++        &self,
++        key: &AtlasKey,
++        area: Bounds<DevicePixels>,
++        bytes: &[u8],
++        bytes_per_row: usize,
++    ) -> bool {
++        self.0.lock().update_strided(key, area, bytes, bytes_per_row)
++    }
+ }
+ 
+ impl AtlasBackend for WgpuAtlasTextures {
+@@ -157,6 +167,44 @@
+             }
+         }
+     }
++
++    /// Cortana: writes the area into the tile now, without the copy a pending upload keeps:
++    /// wgpu stages it and copies it to the GPU before the next submit. Pending uploads go
++    /// first, so an older one never covers it.
++    fn update_strided(
++        &mut self,
++        tile: AtlasTile,
++        area: Bounds<DevicePixels>,
++        bytes: &[u8],
++        bytes_per_row: usize,
++    ) -> bool {
++        let Some(format) = self.storage.get(tile.texture_id).map(|texture| texture.format) else {
++            return false;
++        };
++        self.flush_uploads();
++        let bounds = Bounds {
++            origin: tile.bounds.origin + area.origin,
++            size: area.size,
++        };
++        let swizzled;
++        let (data, stride) = if format == wgpu::TextureFormat::Rgba8Unorm {
++            let row = area.size.width.0 as usize * 4;
++            let height = area.size.height.0 as usize;
++            let mut packed = Vec::with_capacity(row * height);
++            for line in 0..height {
++                let start = line * bytes_per_row;
++                for pixel in bytes[start..start + row].chunks_exact(4) {
++                    packed.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
++                }
++            }
++            swizzled = packed;
++            (&swizzled[..], row)
++        } else {
++            (bytes, bytes_per_row)
++        };
++        self.write_strided(tile.texture_id, bounds, data, stride as u32);
++        true
++    }
+ }
+ 
+ impl WgpuAtlasTextures {
+@@ -165,6 +213,10 @@
+         size: Size<DevicePixels>,
+         texture_kind: AtlasTextureKind,
+     ) -> Option<AtlasTile> {
++        let max_side = i64::from(self.max_texture_size);
++        if i64::from(size.width.0) > max_side || i64::from(size.height.0) > max_side {
++            return None;
++        }
+         {
+             let textures = &mut self.storage[texture_kind];
+ 
+@@ -186,9 +238,11 @@
+         min_size: Size<DevicePixels>,
+         kind: AtlasTextureKind,
+     ) -> &mut WgpuAtlasTexture {
++        // Cortana: start atlas textures at 512x512 (4x smaller initial VRAM) instead of 1024x1024;
++        // larger tiles still size up to `min_size` (clamped by `max_atlas_size`).
+         const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
+-            width: DevicePixels(1024),
+-            height: DevicePixels(1024),
++            width: DevicePixels(512),
++            height: DevicePixels(512),
+         };
+         let max_texture_size = self.max_texture_size as i32;
+         let max_atlas_size = Size {
+@@ -266,37 +320,54 @@
+     }
+ 
+     fn flush_uploads(&mut self) {
+-        for upload in self.pending_uploads.drain(..) {
+-            let Some(texture) = self.storage.get(upload.id) else {
+-                continue;
+-            };
+-            let bytes_per_pixel = texture.bytes_per_pixel();
+-
+-            self.queue.write_texture(
+-                wgpu::TexelCopyTextureInfo {
+-                    texture: &texture.texture,
+-                    mip_level: 0,
+-                    origin: wgpu::Origin3d {
+-                        x: upload.bounds.origin.x.0 as u32,
+-                        y: upload.bounds.origin.y.0 as u32,
+-                        z: 0,
+-                    },
+-                    aspect: wgpu::TextureAspect::All,
+-                },
+-                &upload.data,
+-                wgpu::TexelCopyBufferLayout {
+-                    offset: 0,
+-                    bytes_per_row: Some(upload.bounds.size.width.0 as u32 * bytes_per_pixel as u32),
+-                    rows_per_image: None,
+-                },
+-                wgpu::Extent3d {
+-                    width: upload.bounds.size.width.0 as u32,
+-                    height: upload.bounds.size.height.0 as u32,
+-                    depth_or_array_layers: 1,
+-                },
+-            );
++        for upload in std::mem::take(&mut self.pending_uploads) {
++            self.write(upload.id, upload.bounds, &upload.data);
+         }
+     }
++
++    fn write(&self, id: AtlasTextureId, bounds: Bounds<DevicePixels>, data: &[u8]) {
++        let Some(texture) = self.storage.get(id) else {
++            return;
++        };
++        let bytes_per_row = bounds.size.width.0 as u32 * texture.bytes_per_pixel() as u32;
++        self.write_strided(id, bounds, data, bytes_per_row);
++    }
++
++    fn write_strided(
++        &self,
++        id: AtlasTextureId,
++        bounds: Bounds<DevicePixels>,
++        data: &[u8],
++        bytes_per_row: u32,
++    ) {
++        let Some(texture) = self.storage.get(id) else {
++            return;
++        };
++
++        self.queue.write_texture(
++            wgpu::TexelCopyTextureInfo {
++                texture: &texture.texture,
++                mip_level: 0,
++                origin: wgpu::Origin3d {
++                    x: bounds.origin.x.0 as u32,
++                    y: bounds.origin.y.0 as u32,
++                    z: 0,
++                },
++                aspect: wgpu::TextureAspect::All,
++            },
++            data,
++            wgpu::TexelCopyBufferLayout {
++                offset: 0,
++                bytes_per_row: Some(bytes_per_row),
++                rows_per_image: None,
++            },
++            wgpu::Extent3d {
++                width: bounds.size.width.0 as u32,
++                height: bounds.size.height.0 as u32,
++                depth_or_array_layers: 1,
++            },
++        );
++    }
+ }
+ 
+ #[derive(Default)]
+diff -ruN a/src/wgpu_context.rs b/src/wgpu_context.rs
+--- a/src/wgpu_context.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/wgpu_context.rs	2026-12-01 08:38:04.455648744 -0500
+@@ -209,7 +209,7 @@
+         any(test, feature = "bench-support", feature = "test-support")
+     ))]
+     fn create_headless() -> anyhow::Result<(Self, wgpu::TextureFormat)> {
+-        let instance = Self::instance(None);
++        let instance = Self::instance(None, wgpu::Backends::VULKAN | wgpu::Backends::GL);
+         let device_id_filter = Self::device_id_filter();
+         let (adapter, device, queue, dual_source_blending, color_texture_format, target_format) =
+             gpui::block_on(async {
+@@ -451,6 +451,12 @@
+                 Subpixel text antialiasing will be disabled."
+             );
+         }
++        if adapter
++            .features()
++            .contains(wgpu::Features::PIPELINE_CACHE)
++        {
++            required_features |= wgpu::Features::PIPELINE_CACHE;
++        }
+ 
+         let color_atlas_texture_format = Self::select_color_texture_format(adapter)?;
+         let base_limits = if Self::requires_texture_instance_data(adapter) {
+@@ -483,9 +489,12 @@
+     }
+ 
+     #[cfg(not(target_family = "wasm"))]
+-    pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
++    pub fn instance(
++        display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>,
++        backends: wgpu::Backends,
++    ) -> wgpu::Instance {
+         wgpu::Instance::new(wgpu::InstanceDescriptor {
+-            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
++            backends,
+             flags: wgpu::InstanceFlags::default(),
+             backend_options: wgpu::BackendOptions::default(),
+             memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+diff -ruN a/src/wgpu_renderer.rs b/src/wgpu_renderer.rs
+--- a/src/wgpu_renderer.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/wgpu_renderer.rs	2026-12-01 09:54:44.463918880 -0500
+@@ -71,7 +71,9 @@
+     pad: u32,
+ }
+ 
+-const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
++// Cortana: Depth16Unorm (2 B/px instead of Depth32Float 4 B/px) halves depth-buffer VRAM and
++// GPU depth bandwidth; quad_depth_scale fits exact power-of-two levels for up to 32,768 quads.
++const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
+ 
+ struct DepthTexture {
+     texture: wgpu::Texture,
+@@ -132,8 +134,6 @@
+     mono_sprites: wgpu::RenderPipeline,
+     subpixel_sprites: Option<wgpu::RenderPipeline>,
+     poly_sprites: wgpu::RenderPipeline,
+-    #[allow(dead_code)]
+-    surfaces: wgpu::RenderPipeline,
+     premultiplied_alpha: bool,
+ }
+ 
+@@ -176,6 +176,7 @@
+     instances: wgpu::BindGroupLayout,
+     path_tiles: wgpu::BindGroupLayout,
+     texture: wgpu::BindGroupLayout,
++    #[allow(dead_code)]
+     surfaces: wgpu::BindGroupLayout,
+ }
+ 
+@@ -205,6 +206,8 @@
+     globals_buffer: wgpu::Buffer,
+     globals_bind_group: wgpu::BindGroup,
+     instance_data: InstanceData,
++    instance_bind_group: wgpu::BindGroup,
++    path_tiles_bind_group: wgpu::BindGroup,
+ }
+ 
+ struct CachedTextureBindGroup {
+@@ -220,6 +223,11 @@
+     max_instance_data_size: u64,
+     instance_data_alignment: u64,
+     uses_texture_instance_data: bool,
++    /// Cortana: reused CPU staging buffer so all primitive and path slices upload in one `write_buffer`.
++    instance_staging: Vec<u8>,
++    /// Cortana: cached raw bytes of last uploaded `GammaParams` and `GlobalParams`.
++    last_gamma: Option<[u8; std::mem::size_of::<GammaParams>()]>,
++    last_globals: Option<[u8; std::mem::size_of::<GlobalParams>()]>,
+     rendering_params: RenderingParameters,
+     is_bgr: bool,
+     dual_source_blending: bool,
+@@ -310,43 +318,66 @@
+             .window_handle()
+             .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
+ 
+-        let target = wgpu::SurfaceTargetUnsafe::RawHandle {
+-            // Fall back to the display handle already provided via InstanceDescriptor::display.
+-            raw_display_handle: None,
+-            raw_window_handle: window_handle.as_raw(),
+-        };
++        let raw_window_handle = window_handle.as_raw();
+ 
+         // Use the existing context's instance if available, otherwise create a new one.
+         // The surface must be created with the same instance that will be used for
+         // adapter selection, otherwise wgpu will panic.
+-        let instance = gpu_context
+-            .borrow()
+-            .as_ref()
+-            .map(|ctx| ctx.instance.clone())
+-            .unwrap_or_else(|| WgpuContext::instance(Some(Box::new(window.clone()))));
+-
+         // Safety: The caller guarantees that the window handle is valid for the
+         // lifetime of this renderer. In practice, the RawWindow struct is created
+         // from the native window handles and the surface is dropped before the window.
+-        let surface = unsafe {
++        let create_surface = |instance: &wgpu::Instance| unsafe {
+             instance
+-                .create_surface_unsafe(target)
+-                .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))?
++                .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
++                    // Fall back to the display handle provided via InstanceDescriptor::display.
++                    raw_display_handle: None,
++                    raw_window_handle,
++                })
++                .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))
+         };
+ 
+         let mut ctx_ref = gpu_context.borrow_mut();
+         let surface_configured = ctx_ref.is_none();
+-        let context = match ctx_ref.as_mut() {
++        let (context, surface) = match ctx_ref.as_mut() {
+             Some(context) => {
++                let surface = create_surface(&context.instance)?;
+                 context.check_compatible_with_surface(&surface)?;
+-                context
++                (context, surface)
++            }
++            None => {
++                // Cortana: Vulkan first, restricted to ICDs matching PCI GPUs present on the
++                // machine. Without this, the Vulkan loader dlopens Lavapipe (`libvulkan_lvp.so`)
++                // and unused Mesa ICDs (`libvulkan_radeon.so`), pulling 30+ MB of `libLLVM.so`
++                // into RSS even when rendering on NVIDIA. If hardware Vulkan cannot configure
++                // the surface (e.g. Xvfb), we clear the filter and retry with all ICDs + GL.
++                let filtered_icds = filter_hardware_vulkan_icds();
++                let vulkan = WgpuContext::instance(
++                    Some(Box::new(window.clone())),
++                    wgpu::Backends::VULKAN,
++                );
++                let attempt = create_surface(&vulkan).and_then(|surface| {
++                    WgpuContext::new(vulkan, &surface, &config, compositor_gpu)
++                        .map(|context| (context, surface))
++                });
++                let (context, surface) = match attempt {
++                    Ok(pair) => pair,
++                    Err(error) => {
++                        if filtered_icds {
++                            restore_vulkan_icds();
++                        }
++                        log::info!("Vulkan unavailable ({error:#}); retrying with GL");
++                        let instance = WgpuContext::instance(
++                            Some(Box::new(window.clone())),
++                            wgpu::Backends::VULKAN | wgpu::Backends::GL,
++                        );
++                        let surface = create_surface(&instance)?;
++                        let context =
++                            WgpuContext::new(instance, &surface, &config, compositor_gpu)?;
++                        (context, surface)
++                    }
++                };
++                (ctx_ref.insert(context), surface)
+             }
+-            None => ctx_ref.insert(WgpuContext::new(
+-                instance,
+-                &surface,
+-                &config,
+-                compositor_gpu,
+-            )?),
+         };
+ 
+         let atlas = Arc::new(WgpuAtlas::from_context(context));
+@@ -478,7 +509,7 @@
+                 .preferred_present_mode
+                 .filter(|mode| surface_caps.present_modes.contains(mode))
+                 .unwrap_or(wgpu::PresentMode::Fifo),
+-            desired_maximum_frame_latency: 2,
++            desired_maximum_frame_latency: 1,
+             alpha_mode,
+             view_formats: vec![],
+         };
+@@ -786,6 +817,9 @@
+             write_mask: wgpu::ColorWrites::ALL,
+         };
+ 
++        let pipeline_cache_path = pipeline_cache_path();
++        let pipeline_cache = load_pipeline_cache(device, pipeline_cache_path.as_deref());
++
+         let create_pipeline = |name: &str,
+                                vs_entry: &str,
+                                fs_entry: &str,
+@@ -837,7 +871,7 @@
+                 }),
+                 multisample: wgpu::MultisampleState::default(),
+                 multiview_mask: None,
+-                cache: None,
++                cache: pipeline_cache.as_ref(),
+             })
+         };
+ 
+@@ -965,24 +999,13 @@
+             &layouts.instances,
+             Some(&layouts.texture),
+             wgpu::PrimitiveTopology::TriangleStrip,
+-            &[Some(color_target.clone())],
+-            false,
+-            &shader_module,
+-        );
+-
+-        let surfaces = create_pipeline(
+-            "surfaces",
+-            "vs_surface",
+-            "fs_surface",
+-            &layouts.globals,
+-            &layouts.surfaces,
+-            None,
+-            wgpu::PrimitiveTopology::TriangleStrip,
+             &[Some(color_target)],
+             false,
+             &shader_module,
+         );
+ 
++        save_pipeline_cache(pipeline_cache.as_ref(), pipeline_cache_path.as_deref());
++
+         WgpuPipelines {
+             quads,
+             opaque_quads,
+@@ -992,7 +1015,6 @@
+             mono_sprites,
+             subpixel_sprites,
+             poly_sprites,
+-            surfaces,
+             premultiplied_alpha,
+         }
+     }
+@@ -1233,7 +1255,8 @@
+                 .max_buffer_size
+                 .min(device.limits().max_storage_buffer_binding_size)
+                 .min(MAX_INSTANCE_BUFFER_SIZE);
+-            let initial_capacity = (2 * 1024 * 1024).min(max_buffer_size);
++            // Cortana: start at 256 KiB instead of 2 MiB; `ensure_instance_capacity` grows on demand.
++            let initial_capacity = (256 * 1024).min(max_buffer_size);
+             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                 label: Some("instance_buffer"),
+                 size: initial_capacity,
+@@ -1270,6 +1293,17 @@
+             ],
+         });
+         let max_texture_size = device.limits().max_texture_dimension_2d;
++        let instance_bind_group = Self::create_instance_bind_group(
++            &device,
++            &bind_group_layouts.instances,
++            &instance_data,
++        );
++        let path_tiles_bind_group = Self::create_path_tiles_bind_group(
++            &device,
++            &bind_group_layouts.path_tiles,
++            &instance_data,
++            uses_texture_instance_data,
++        );
+ 
+         Self {
+             resources: WgpuResources {
+@@ -1282,6 +1316,8 @@
+                 globals_buffer,
+                 globals_bind_group,
+                 instance_data,
++                instance_bind_group,
++                path_tiles_bind_group,
+             },
+             atlas,
+             gamma_offset,
+@@ -1289,6 +1325,9 @@
+             max_instance_data_size,
+             instance_data_alignment,
+             uses_texture_instance_data,
++            instance_staging: Vec::new(),
++            last_gamma: None,
++            last_globals: None,
+             rendering_params,
+             is_bgr: false,
+             dual_source_blending,
+@@ -1354,11 +1393,16 @@
+             is_bgr: self.is_bgr as u32,
+             _pad: 0,
+         };
+-        self.resources.queue.write_buffer(
+-            &self.resources.globals_buffer,
+-            self.gamma_offset,
+-            bytemuck::bytes_of(&gamma_params),
+-        );
++        let gamma_bytes: [u8; std::mem::size_of::<GammaParams>()] =
++            bytemuck::bytes_of(&gamma_params).try_into().unwrap();
++        if self.last_gamma != Some(gamma_bytes) {
++            self.resources.queue.write_buffer(
++                &self.resources.globals_buffer,
++                self.gamma_offset,
++                &gamma_bytes,
++            );
++            self.last_gamma = Some(gamma_bytes);
++        }
+ 
+         self.record_frame(scene, target_view, size, clear_color)
+             .inspect_err(|_| {
+@@ -1399,11 +1443,14 @@
+             premultiplied_alpha: self.resources().pipelines.premultiplied_alpha as u32,
+             pad: 0,
+         };
+-        self.resources().queue.write_buffer(
+-            &self.resources().globals_buffer,
+-            0,
+-            bytemuck::bytes_of(&globals),
+-        );
++        let globals_bytes: [u8; std::mem::size_of::<GlobalParams>()] =
++            bytemuck::bytes_of(&globals).try_into().unwrap();
++        if self.last_globals != Some(globals_bytes) {
++            self.resources()
++                .queue
++                .write_buffer(&self.resources().globals_buffer, 0, &globals_bytes);
++            self.last_globals = Some(globals_bytes);
++        }
+         self.prepare_texture_bind_groups(scene);
+         self.ensure_depth_texture(size);
+         let depth_view = &self
+@@ -1594,11 +1641,176 @@
+         self.depth_texture = Some(DepthTexture { texture, view });
+     }
+ 
++    fn create_instance_bind_group(
++        device: &wgpu::Device,
++        layout: &wgpu::BindGroupLayout,
++        instance_data: &InstanceData,
++    ) -> wgpu::BindGroup {
++        device.create_bind_group(&wgpu::BindGroupDescriptor {
++            label: Some("instance_data_bind_group"),
++            layout,
++            entries: &[wgpu::BindGroupEntry {
++                binding: 0,
++                resource: match instance_data {
++                    InstanceData::Storage(buffer) => {
++                        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                            buffer,
++                            offset: 0,
++                            size: None,
++                        })
++                    }
++                    InstanceData::Texture { view, .. } => {
++                        wgpu::BindingResource::TextureView(view)
++                    }
++                },
++            }],
++        })
++    }
++
++    fn create_path_tiles_bind_group(
++        device: &wgpu::Device,
++        layout: &wgpu::BindGroupLayout,
++        instance_data: &InstanceData,
++        uses_texture_instance_data: bool,
++    ) -> wgpu::BindGroup {
++        let resource = || match instance_data {
++            InstanceData::Storage(buffer) => wgpu::BindingResource::Buffer(wgpu::BufferBinding {
++                buffer,
++                offset: 0,
++                size: None,
++            }),
++            InstanceData::Texture { view, .. } => wgpu::BindingResource::TextureView(view),
++        };
++        if uses_texture_instance_data {
++            device.create_bind_group(&wgpu::BindGroupDescriptor {
++                label: Some("path_tiles_bind_group"),
++                layout,
++                entries: &[wgpu::BindGroupEntry {
++                    binding: 0,
++                    resource: resource(),
++                }],
++            })
++        } else {
++            device.create_bind_group(&wgpu::BindGroupDescriptor {
++                label: Some("path_tiles_bind_group"),
++                layout,
++                entries: &[
++                    wgpu::BindGroupEntry {
++                        binding: 0,
++                        resource: resource(),
++                    },
++                    wgpu::BindGroupEntry {
++                        binding: 1,
++                        resource: resource(),
++                    },
++                    wgpu::BindGroupEntry {
++                        binding: 2,
++                        resource: resource(),
++                    },
++                ],
++            })
++        }
++    }
++
++    fn stage_instances<T>(staging: &mut Vec<u8>, instances: &[T]) -> Result<u32> {
++        if instances.is_empty() {
++            return Ok(0);
++        }
++        let stride = (std::mem::size_of::<T>() as u64).max(1);
++        let alignment = least_common_multiple(4, stride) as usize;
++        let offset = staging.len().next_multiple_of(alignment);
++        if offset > staging.len() {
++            staging.resize(offset, 0);
++        }
++        let data = unsafe { Self::instance_bytes(instances) };
++        staging.extend_from_slice(data);
++        u32::try_from((offset as u64) / stride).context("instance index exceeds u32 range")
++    }
++
+     fn write_instances(
+         &mut self,
+         scene: &Scene,
+         instance_offset: &mut u64,
+     ) -> Result<InstanceBindings> {
++        if !self.uses_texture_instance_data {
++            self.instance_staging.clear();
++            // Quads must start at offset 0 so their instance indices match `scene.quads`.
++            let quads = Self::stage_instances(&mut self.instance_staging, &scene.quads)?;
++            let shadows = Self::stage_instances(&mut self.instance_staging, &scene.shadows)?;
++
++            let mut paint_data = Vec::with_capacity(scene.paths.len());
++            let mut curve_data = Vec::new();
++            let mut tile_data = Vec::new();
++            for path in &scene.paths {
++                path.append_to(&mut paint_data, &mut curve_data, &mut tile_data);
++            }
++            let paint_base = Self::stage_instances(&mut self.instance_staging, &paint_data)?;
++            let curve_base = Self::stage_instances(&mut self.instance_staging, &curve_data)?;
++            let path_tiles_first = Self::stage_instances(&mut self.instance_staging, &tile_data)?;
++
++            let underlines = Self::stage_instances(&mut self.instance_staging, &scene.underlines)?;
++            let monochrome_sprites =
++                Self::stage_instances(&mut self.instance_staging, &scene.monochrome_sprites)?;
++            let subpixel_sprites =
++                Self::stage_instances(&mut self.instance_staging, &scene.subpixel_sprites)?;
++            let polychrome_sprites =
++                Self::stage_instances(&mut self.instance_staging, &scene.polychrome_sprites)?;
++
++            let total_bytes = (self.instance_staging.len() as u64).next_multiple_of(4);
++            if total_bytes > self.instance_staging.len() as u64 {
++                self.instance_staging.resize(total_bytes as usize, 0);
++            }
++            if total_bytes > self.instance_data_capacity {
++                self.grow_instance_data(total_bytes)?;
++            }
++            *instance_offset = total_bytes;
++
++            let resources = self.resources();
++            if !self.instance_staging.is_empty()
++                && let InstanceData::Storage(buffer) = &resources.instance_data
++            {
++                resources
++                    .queue
++                    .write_buffer(buffer, 0, &self.instance_staging);
++            }
++            let bind_group = &resources.instance_bind_group;
++            let path_tiles_bind_group = &resources.path_tiles_bind_group;
++            return Ok(InstanceBindings {
++                quads: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: quads,
++                },
++                shadows: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: shadows,
++                },
++                path_tiles: PathTileBinding {
++                    tiles: InstanceBinding {
++                        bind_group: path_tiles_bind_group.clone(),
++                        first_instance: path_tiles_first,
++                    },
++                    paint_base,
++                    curve_base,
++                },
++                underlines: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: underlines,
++                },
++                monochrome_sprites: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: monochrome_sprites,
++                },
++                subpixel_sprites: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: subpixel_sprites,
++                },
++                polychrome_sprites: InstanceBinding {
++                    bind_group: bind_group.clone(),
++                    first_instance: polychrome_sprites,
++                },
++            });
++        }
++
+         Ok(InstanceBindings {
+             quads: self.write_instance_binding(
+                 "quads_bind_group",
+@@ -2065,6 +2277,18 @@
+                 }));
+             self.instance_data_capacity = capacity;
+         }
++        let resources = self.resources_mut();
++        resources.instance_bind_group = Self::create_instance_bind_group(
++            &resources.device,
++            &resources.bind_group_layouts.instances,
++            &resources.instance_data,
++        );
++        resources.path_tiles_bind_group = Self::create_path_tiles_bind_group(
++            &resources.device,
++            &resources.bind_group_layouts.path_tiles,
++            &resources.instance_data,
++            uses_texture_instance_data,
++        );
+         Ok(())
+     }
+ }
+@@ -2200,6 +2424,14 @@
+         let surface = if needs_new_context {
+             log::warn!("GPU device lost, recreating context...");
+ 
++            // Keep the backend set that worked: GL only if the lost context ran on GL.
++            let backends = match gpu_context.borrow().as_ref() {
++                Some(ctx) if ctx.adapter.get_info().backend == wgpu::Backend::Gl => {
++                    wgpu::Backends::VULKAN | wgpu::Backends::GL
++                }
++                _ => wgpu::Backends::VULKAN,
++            };
++
+             // Drop old resources to release Arc<Device>/Arc<Queue> and GPU resources
+             self.state = RendererState::Released;
+             *gpu_context.borrow_mut() = None;
+@@ -2210,7 +2442,7 @@
+             // may need more time to come back (e.g. after suspend/resume).
+             std::thread::sleep(std::time::Duration::from_millis(350));
+ 
+-            let instance = WgpuContext::instance(Some(Box::new(window.clone())));
++            let instance = WgpuContext::instance(Some(Box::new(window.clone())), backends);
+             let surface = create_surface(&instance, window_handle.as_raw())?;
+             let new_context = WgpuContext::new_rejecting_software(
+                 instance,
+@@ -2572,6 +2804,152 @@
+     }
+ }
+ 
++/// Cortana: restrict Vulkan ICD discovery to hardware GPUs actually present in `/sys/bus/pci/devices`,
++/// avoiding `dlopen` of Lavapipe (`libvulkan_lvp.so`) and absent Mesa ICDs (`libvulkan_radeon.so`)
++/// which pull ~30 MB of `libLLVM.so` into RSS. Returns `true` if `VK_DRIVER_FILES` was set.
++#[cfg(target_os = "linux")]
++fn filter_hardware_vulkan_icds() -> bool {
++    if std::env::var_os("VK_DRIVER_FILES").is_some()
++        || std::env::var_os("VK_ICD_FILENAMES").is_some()
++    {
++        return false;
++    }
++    let mut has_nvidia = false;
++    let mut has_amd = false;
++    let mut has_intel = false;
++    let Ok(entries) = std::fs::read_dir("/sys/bus/pci/devices") else {
++        return false;
++    };
++    for entry in entries.flatten() {
++        let path = entry.path();
++        let Ok(class) = std::fs::read_to_string(path.join("class")) else {
++            continue;
++        };
++        if !class.trim().starts_with("0x03") {
++            continue;
++        }
++        let Ok(vendor) = std::fs::read_to_string(path.join("vendor")) else {
++            continue;
++        };
++        match vendor.trim() {
++            "0x10de" => has_nvidia = true,
++            "0x1002" => has_amd = true,
++            "0x8086" => has_intel = true,
++            _ => {}
++        }
++    }
++    if !(has_nvidia || has_amd || has_intel) {
++        return false;
++    }
++
++    let mut selected = Vec::new();
++    for dir in ["/etc/vulkan/icd.d", "/usr/share/vulkan/icd.d"] {
++        let Ok(icds) = std::fs::read_dir(dir) else {
++            continue;
++        };
++        for entry in icds.flatten() {
++            let path = entry.path();
++            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
++                continue;
++            }
++            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
++                continue;
++            };
++            let lower = name.to_ascii_lowercase();
++            let keep = (has_nvidia && lower.contains("nvidia"))
++                || (has_amd && (lower.contains("radeon") || lower.contains("amd")))
++                || (has_intel && lower.contains("intel"));
++            if keep {
++                selected.push(path);
++            }
++        }
++    }
++    if selected.is_empty() {
++        return false;
++    }
++    selected.sort();
++    let Ok(joined) = std::env::join_paths(selected) else {
++        return false;
++    };
++    // SAFETY: runs on the UI thread during first-window graphics initialization before
++    // `wgpu::Instance::new` opens the Vulkan loader.
++    unsafe {
++        std::env::set_var("VK_DRIVER_FILES", joined);
++    }
++    true
++}
++
++#[cfg(not(target_os = "linux"))]
++fn filter_hardware_vulkan_icds() -> bool {
++    false
++}
++
++#[cfg(target_os = "linux")]
++fn restore_vulkan_icds() {
++    // SAFETY: called only if `filter_hardware_vulkan_icds` set `VK_DRIVER_FILES` and hardware
++    // Vulkan initialization failed before any surface was configured.
++    unsafe {
++        std::env::remove_var("VK_DRIVER_FILES");
++    }
++}
++
++#[cfg(not(target_os = "linux"))]
++fn restore_vulkan_icds() {}
++
++#[cfg(not(target_family = "wasm"))]
++fn pipeline_cache_path() -> Option<std::path::PathBuf> {
++    let base = std::env::var_os("XDG_CACHE_HOME")
++        .filter(|v| !v.is_empty())
++        .map(std::path::PathBuf::from)
++        .or_else(|| {
++            std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".cache"))
++        })?;
++    Some(base.join("cortana").join("wgpu-pipeline-v2.cache"))
++}
++
++#[cfg(target_family = "wasm")]
++fn pipeline_cache_path() -> Option<std::path::PathBuf> {
++    None
++}
++
++fn load_pipeline_cache(
++    device: &wgpu::Device,
++    path: Option<&std::path::Path>,
++) -> Option<wgpu::PipelineCache> {
++    if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
++        return None;
++    }
++    let bytes = path.and_then(|p| std::fs::read(p).ok());
++    // SAFETY: `fallback: true` allows wgpu/Vulkan to discard incompatible cache data safely
++    // across driver or shader changes.
++    Some(unsafe {
++        device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
++            label: Some("gpui_pipeline_cache"),
++            data: bytes.as_deref(),
++            fallback: true,
++        })
++    })
++}
++
++fn save_pipeline_cache(cache: Option<&wgpu::PipelineCache>, path: Option<&std::path::Path>) {
++    let (Some(cache), Some(path)) = (cache, path) else {
++        return;
++    };
++    let Some(data) = cache.get_data() else {
++        return;
++    };
++    if data.is_empty() {
++        return;
++    }
++    if let Some(parent) = path.parent() {
++        let _ = std::fs::create_dir_all(parent);
++    }
++    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
++    if std::fs::write(&tmp, &data).is_ok() {
++        let _ = std::fs::rename(&tmp, path);
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;

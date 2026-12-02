@@ -113,6 +113,8 @@ As an app grows, a feature with its own workflow can keep its model and views to
 
 The example above needs none of this. Come back when you want a different rendering backend or depend on GPUI without Kit.
 
+See [GPUI patches](./gpui-patches.md) for the optional Linux repaint, worker pool, and AT-SPI fixes.
+
 ### Use GPUI Fast
 
 By default, GPUI Kit uses a pinned snapshot of upstream GPUI. Enable `gpui-fast` to switch to GPUI Fast's retained rendering and layout engine:

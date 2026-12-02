@@ -1,0 +1,50 @@
+# Build the release gallery first with cargo build --locked --release -p gpui-component-story.
+schema_version: 1
+id: gallery-interaction
+adapter: desktop
+warmup: 1
+runs: 7
+cpu_count: 2
+memory_max: 4G
+covers:
+  - "crates/story/**"
+  - "crates/component/src/table/**"
+  - "vendor/gpui-pre/src/**"
+display:
+  width: 1440
+  height: 900
+variants:
+  - id: gallery
+    launch:
+      command: [sh, -c, 'printf "gallery-launch %s\n" "$(date +%s.%N)"; exec "$@"', gallery-perf, "${repo}/target/release/gpui-component-story"]
+      env:
+        CORTANA_FRAMES: "1"
+        XDG_CONFIG_HOME: "${artifacts}/config"
+        XDG_DATA_HOME: "${artifacts}/data"
+    before:
+      - wait window "GPUI Component"
+      - wait 350
+    steps:
+      - wait 350
+  - id: table-scroll
+    launch:
+      command: [sh, -c, 'printf "gallery-launch %s\n" "$(date +%s.%N)"; exec "$@"', gallery-perf, "${repo}/target/release/gpui-component-story", DataTable]
+      env:
+        CORTANA_FRAMES: "1"
+        XDG_CONFIG_HOME: "${artifacts}/config"
+        XDG_DATA_HOME: "${artifacts}/data"
+    before:
+      - wait window "GPUI Component"
+      - wait 350
+    steps:
+      - scroll @840,560 18
+      - scroll @840,560 24
+      - scroll @840,560 18
+      - scroll @840,560 24
+      - scroll @840,560 18
+      - scroll @840,560 -18
+      - scroll @840,560 -24
+      - scroll @840,560 -18
+      - scroll @840,560 -24
+      - scroll @840,560 -18
+      - wait 250

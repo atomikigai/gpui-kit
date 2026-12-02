@@ -44,6 +44,8 @@ TextView::markdown("preview", markdown_source)
 TextView::html("html-preview", "<strong>Hello</strong>")
 ```
 
+`TextView::html` blocks remote images by default, including before an `image_source` callback is invoked. Embedded `data:` images are decoded inline, and an application can resolve `cid:` attachments in its callback. Use `.allow_remote_images(true)` after the reader chooses to load them. For complete HTML documents with CSS table layout, background images, and HiDPI rendering, see [HTML documents](../docs/html-document.md).
+
 ### Inside a colored surface
 
 A `TextView` without an explicit `.style()` follows the text color of its

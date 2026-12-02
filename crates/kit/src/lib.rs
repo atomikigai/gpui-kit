@@ -144,6 +144,31 @@ pub use ::gpui_platform as platform;
 pub use ::gpui_web as web;
 pub use gpui_base::is_mobile;
 
+/// Create a key binding using the runtime platform's shortcut modifier.
+///
+/// For example, `secondary-k` means Command+K on macOS and Control+K elsewhere.
+/// Invalid keystrokes or context predicates return a parse error. This also
+/// resolves the host OS correctly for applications running in a browser.
+pub fn try_key_binding(
+    keystrokes: &str,
+    action: impl Action,
+    context: Option<&str>,
+    cx: &App,
+) -> Result<KeyBinding> {
+    let predicate = context
+        .map(KeyBindingContextPredicate::parse)
+        .transpose()?
+        .map(std::rc::Rc::new);
+    Ok(KeyBinding::load(
+        keystrokes,
+        Box::new(action),
+        predicate,
+        false,
+        None,
+        cx,
+    )?)
+}
+
 /// The styled component library.
 ///
 /// ```no_run
@@ -166,11 +191,18 @@ pub use gpui_base::is_mobile;
 ///     });
 /// }
 /// ```
-#[cfg(feature = "component")]
+#[cfg(any(feature = "component", feature = "component-core"))]
 pub use ::gpui_component as component;
 
 #[cfg(feature = "assets")]
 pub use ::gpui_kit_assets as assets;
+
+/// Native, script-free HTML documents.
+#[cfg(all(
+    feature = "html-document",
+    not(any(target_os = "ios", target_os = "android", target_family = "wasm"))
+))]
+pub use ::gpui_kit_html as html;
 
 /// Open a window with a Base Root and return the window and application content.
 /// Applications own quit/close actions and confirmation flows.
@@ -205,10 +237,15 @@ pub use platform::application;
 /// `gpui_component::init`, which also initializes `gpui-base`; otherwise it
 /// is `gpui_base::init`.
 pub fn init(cx: &mut App) {
-    #[cfg(feature = "component")]
+    #[cfg(any(feature = "component", feature = "component-core"))]
     gpui_component::init(cx);
-    #[cfg(not(feature = "component"))]
+    #[cfg(not(any(feature = "component", feature = "component-core")))]
     gpui_base::init(cx);
+    #[cfg(all(
+        feature = "html-document",
+        not(any(target_os = "ios", target_os = "android", target_family = "wasm"))
+    ))]
+    html::init(cx);
 }
 
 /// Fluent UI test observation, inert unless `test-support` is enabled.

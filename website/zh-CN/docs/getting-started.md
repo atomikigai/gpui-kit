@@ -113,6 +113,8 @@ Application entry → feature units (model, command, view)
 
 上面的示例不需要以下任何配置。需要切换渲染后端，或不通过 Kit 直接依赖 GPUI 时，再回来看。
 
+可从 [GPUI 补丁](./gpui-patches.md)了解如何启用 Linux 重绘、后台线程数和 AT-SPI 相关补丁。
+
 ### 使用 GPUI Fast
 
 GPUI Kit 默认使用固定版本的上游 GPUI 快照。启用 `gpui-fast` 可切换到 GPUI Fast 的保留渲染和布局引擎：

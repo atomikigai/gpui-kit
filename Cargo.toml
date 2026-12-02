@@ -2,6 +2,7 @@
 default-members = ["crates/story"]
 members = [
     "crates/kit",
+    "crates/html",
     "crates/base",
     "crates/base/examples/wasm",
     "crates/base/examples/native",
@@ -44,12 +45,19 @@ members = [
 ]
 resolver = "2"
 
+[patch.crates-io]
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
+accesskit_unix = { path = "vendor/accesskit_unix" }
+
 [workspace.package]
 publish = false
 edition = "2024"
 
 [workspace.dependencies]
 gpui-kit = { path = "crates/kit", version = "0.12.0" }
+gpui-kit-html = { path = "crates/html", version = "0.12.0" }
 gpui-component = { path = "crates/component", version = "0.12.0", default-features = false }
 gpui-base = { path = "crates/base", version = "0.12.0", default-features = false }
 gpui-component-macros = { path = "crates/component-macros", version = "0.12.0" }

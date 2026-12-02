@@ -1,0 +1,29 @@
+# Cortana's fork of gpui-pre 0.3.15
+
+Es el GPUI de crates.io con los parches del directorio `vendor` de Cortana, centralizados en GPUI Kit. Se enlaza desde `[patch.crates-io]` en el workspace raíz.
+- **Lo que se quitó:** los ejemplos (5 MB) y sus secciones `[[example]]`.
+- **Lo que cambia en el código:** `src/bounds_tree.rs`, `src/element.rs`, `src/elements/div.rs`, `src/glyph_cache.rs`, `src/gpui.rs`, `src/platform.rs`, `src/scene.rs`, `src/text_system/line.rs`, `src/view.rs`, `src/window.rs` y `src/window/a11y.rs`, con el diff completo en `cortana.patch` (se aplica con `patch -p1`).
+- **Va con** el fork de su renderizador, `vendor/gpui-pre-wgpu`, que implementa la actualización en sitio del atlas y bind groups persistentes.
+
+## Parches
+| Parche | Por qué | Efecto medido |
+|---|---|---|
+| `secondary-` en bindings estáticos nativos | Mantiene el alias Command en macOS y Control en los demás destinos nativos. Los bundles WebAssembly usan `KeyBinding::load` para consultar el sistema en ejecución | El atajo de búsqueda se registra sin pánico y se ejerce con `ctrl+k` en el E2E de Mail |
+| `InputRateTracker::is_high_rate` solo en macOS | Con 6 o más entradas en 100 ms (scroll, ratón, teclas), GPUI renderizaba y presentaba la escena sin cambios en cada frame durante 1 s, para que las pantallas ProMotion no bajen el reloj. En Linux es trabajo tirado. | Scroll: de 62 a 3 presentaciones y de 100 a 30–40 ms de CPU (−65 %) |
+| Coalescing de teclas en `Window::dispatch_key_event` | Cada tecla cuando la ventana estaba sucia disparaba un `draw()` síncrono descartado antes del vsync (`43 draws` para 40 teclas). Si el foco y el árbol de dispatch siguen válidos y es escritura simple / `KeyUp` / modificadores, se difiere al siguiente vsync | `type_40_keys`: de 43 a 4 draws y de 110 a 20 ms de CPU (−82 %) |
+| Clics en `div.rs` sin `window.refresh()` global | `Interactivity::paint_mouse_listeners` llamaba a `window.refresh()` en cada `MouseDown` y `MouseUp` aunque el `div` no tuviera estilo `.active(...)`, invalidando todas las vistas `.cached(...)`. Ahora solo registra `clicked_state` si hay estilo activo y notifica únicamente `window.current_view()` | `switch_sessions_x10` −29 % CPU, `toggle_panel_x6` −29 % CPU y −27 % draws |
+| Un frame más al activar la accesibilidad | GPUI descarta el árbol del frame en que se activa la accesibilidad, porque exige que esté activa al principio y al final. Si la ventana queda quieta, AccessKit no recibe el árbol hasta la próxima interacción: los selectores de un test fallaban al azar al arrancar | Tras la activación se dibuja un frame más y el árbol llega completo |
+| Replay del subárbol AccessKit en vistas `.cached(...)` | Antes se desactivaba toda la caché de vistas con AT-SPI activo porque una vista reutilizada no volvía a emitir sus nodos ni listeners de accesibilidad. Ahora `A11y` graba `A11yPrepaintOp` por frame (vacío con AT-SPI apagado), `reuse_prepaint` los reproduce y `Frame::a11y_action_listeners` se reproduce en `reuse_paint` | Las vistas `.cached(...)` siguen activas incluso con AT-SPI/e2e; 0 coste con AT-SPI apagado |
+| `Window::update_image`, `Window::update_image_strided` y `PlatformAtlas::update_strided` | Una imagen que cambia por regiones (el panel Navegador a 60 fps) pagaba un frame completo por cambio y copias intermedias por fila. Ahora se escribe solo la región directamente desde el buffer compartido con su `bytes_per_row` en la textura del atlas y la ventana vuelve a presentar sin dibujar. El método por defecto devuelve `false`, así que los demás renderizadores siguen compilando | Panel Navegador con 2 núcleos: GUI en animación 40 ms/s, `frame_to_published` de 0,12 ms a 0,02 ms en scroll (`scripts/bench/live-panel.py`) |
+| `Window::is_accessibility_active` | La terminal publica su pantalla como texto en el árbol de accesibilidad (lectores de pantalla, e2e). Calcularlo en cada frame sin nadie escuchando sería trabajo tirado; GPUI solo lo sabía dentro del crate | El texto se calcula solo con un lector de AT-SPI activo, como en las pantallas privadas de Cortana |
+| `CORTANA_FRAMES` | Diagnóstico, apagado por defecto: imprime por frame si se reconstruyó o solo se presentó, sus tiempos de draw y present, y el reparto del draw en render y request_layout, prepaint y paint. Lo lee `scripts/gui/repaints.py`. | Sin coste con la variable sin definir: un `OnceLock` |
+| `BoundsTree` en rejilla uniforme + replay (`src/bounds_tree.rs`) | Reemplaza el R-tree upstream por una rejilla uniforme de 64 px con replay entre frames conservando el empaquetado `(ordering, kind)` de 0.3.15 para compartir lotes entre primitivas | Inserción y ordenación de límites O(1) amortizado con replay |
+| `SortScratch` persistente + counting sort O(N) (`src/scene.rs`) | Reutiliza los buffers de ordenación entre frames y ordena sombras, quads, rutas, subrayados y superficies en O(N) sin reservar memoria por frame; sprites empaquetados en `u128` con salida rápida `is_sorted()` | Menos CPU y cero asignaciones en `Scene::finish()` |
+| `GlyphBoundsCache` + `LineGlyphPainter` + `has_no_background` (`src/glyph_cache.rs`, `src/text_system/line.rs`) | Caché directo de 4096 entradas en `Window` para `raster_bounds` y `AtlasTile` por frame (sin bloqueos de mutex por glifo), resolución de renderizado una vez por run de fuente y salida temprana cuando una línea no tiene fondo | Menos CPU y cero contención de locks al pintar texto |
+
+Mediciones y decisiones en `projects/cortana/memory/decisions/gui-repaints.md`, en el repositorio de Cortana. Los comandos `scripts/gui/repaints.py` y `scripts/bench/live-panel.py` se ejecutan desde ese checkout.
+
+## Al actualizar gpui-pre
+1. Copia la versión nueva del registro sin `examples/` y quita sus `[[example]]`.
+2. Aplica `cortana.patch`.
+3. Compara con `scripts/gui/repaints.py --runs 3` antes y después.

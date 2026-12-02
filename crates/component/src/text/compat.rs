@@ -1,9 +1,11 @@
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClickEvent, Element, ElementId, Entity, GlobalElementId,
-    HighlightStyle, InspectorElementId, IntoElement, LayoutId, Pixels, Refineable as _, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window,
+    HighlightStyle, Image, ImageFormat, ImageSource, InspectorElementId, IntoElement, LayoutId,
+    Pixels, Refineable as _, RenderOnce, SharedString, SharedUri, StyleRefinement, Styled, Window,
 };
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{
@@ -30,6 +32,33 @@ use gpui_base::{Easing, text::CodeBlock};
 const STREAM_FADE: Duration = Duration::from_millis(280);
 const STREAM_FADE_STAGGER: Duration = Duration::from_millis(10);
 
+type ImageResolver = dyn Fn(&SharedUri) -> ImageSource + Send + Sync;
+type EmbeddedImages = Arc<Mutex<HashMap<SharedUri, Option<Arc<Image>>>>>;
+
+fn is_remote_image(uri: &str) -> bool {
+    let uri = uri.trim_start_matches(|ch| ch <= ' ');
+    let mut parts = uri.splitn(2, ':');
+    let first = parts.next().unwrap_or_default();
+    let scheme = first
+        .as_bytes()
+        .iter()
+        .copied()
+        .filter(|byte| !matches!(byte, b'\n' | b'\r' | b'\t'));
+    scheme.clone().take(2).eq(b"//".iter().copied())
+        || (parts.next().is_some() && {
+            let lower = scheme.map(|byte| byte.to_ascii_lowercase());
+            lower.clone().eq(b"http".iter().copied()) || lower.eq(b"https".iter().copied())
+        })
+}
+
+fn embedded_image(uri: &str) -> Option<Arc<Image>> {
+    let data = data_url::DataUrl::process(uri).ok()?;
+    let mime = data.mime_type();
+    let format = ImageFormat::from_mime_type(&format!("{}/{}", mime.type_, mime.subtype))?;
+    let (bytes, _) = data.decode_to_vec().ok()?;
+    Some(Arc::new(Image::from_bytes(format, bytes)))
+}
+
 /// The component-level rich text element.
 ///
 /// The rendering, parsing and selection all live in [`gpui_base::TextView`];
@@ -40,6 +69,9 @@ const STREAM_FADE_STAGGER: Duration = Duration::from_millis(10);
 pub struct TextView {
     id: ElementId,
     inner: gpui_base::TextView,
+    html: bool,
+    remote_images: bool,
+    image_source: Option<Arc<ImageResolver>>,
     text_style: Option<TextViewStyle>,
     motion: Option<TextViewMotion>,
     /// `None` leaves the state's own policy alone; `Some(false)` turns a
@@ -59,6 +91,9 @@ impl TextView {
         Self {
             id: ElementId::Name(state.entity_id().to_string().into()),
             inner: gpui_base::TextView::new(state),
+            html: false,
+            remote_images: false,
+            image_source: None,
             text_style: None,
             motion: None,
             stream_fade: None,
@@ -70,17 +105,23 @@ impl TextView {
         Self {
             id: id.clone(),
             inner: gpui_base::TextView::markdown(id, text),
+            html: false,
+            remote_images: false,
+            image_source: None,
             text_style: None,
             motion: None,
             stream_fade: None,
         }
     }
-    /// Creates a text view that parses `text` as HTML.
+    /// Creates a text view that parses `text` as HTML. Remote images are blocked by default.
     pub fn html(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         let id = id.into();
         Self {
             id: id.clone(),
             inner: gpui_base::TextView::html(id, text),
+            html: true,
+            remote_images: false,
+            image_source: None,
             text_style: None,
             motion: None,
             stream_fade: None,
@@ -90,12 +131,20 @@ impl TextView {
     ///
     /// Used for both rendering and intrinsic-size measurement. The returned source
     /// is authoritative: pending or failed loads never fall back to the document URL.
-    /// Without this override, images use Base's default URI and data URL handling.
+    /// For views created with [`Self::html`], remote URLs reach this resolver only
+    /// after [`Self::allow_remote_images`] is enabled. Use a resolver for `cid:` attachments.
     pub fn image_source<F>(mut self, resolver: F) -> Self
     where
         F: Fn(&gpui::SharedUri) -> gpui::ImageSource + Send + Sync + 'static,
     {
-        self.inner = self.inner.image_source(resolver);
+        self.image_source = Some(Arc::new(resolver));
+        self
+    }
+
+    /// Allow HTTP and HTTPS images in a view created with [`Self::html`].
+    /// Set this in response to a user request when displaying untrusted HTML.
+    pub fn allow_remote_images(mut self, allow: bool) -> Self {
+        self.remote_images = allow;
         self
     }
     /// Sets the style, folded onto the one derived from the active theme.
@@ -329,6 +378,40 @@ impl Element for TextView {
         if let Some(motion) = motion {
             inner = inner.motion(motion);
         }
+        let inner = match (self.html && !self.remote_images, self.image_source.clone()) {
+            (true, resolver) => {
+                let embedded = window.with_element_namespace(self.id.clone(), |window| {
+                    window
+                        .use_keyed_state("html-images", cx, |_, _| EmbeddedImages::default())
+                        .read(cx)
+                        .clone()
+                });
+                inner.image_source(move |uri| {
+                    if is_remote_image(uri.as_ref()) {
+                        ImageSource::Custom(Arc::new(|_, _| None))
+                    } else if let Some(resolve) = &resolver {
+                        resolve(uri)
+                    } else if uri
+                        .get(..5)
+                        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+                        && let Ok(mut embedded) = embedded.lock()
+                    {
+                        if embedded.len() >= 32 && !embedded.contains_key(uri) {
+                            embedded.clear();
+                        }
+                        embedded
+                            .entry(uri.clone())
+                            .or_insert_with(|| embedded_image(uri.as_ref()))
+                            .clone()
+                            .map_or_else(|| uri.clone().into(), ImageSource::Image)
+                    } else {
+                        uri.clone().into()
+                    }
+                })
+            }
+            (false, Some(resolver)) => inner.image_source(move |uri| resolver(uri)),
+            (false, None) => inner,
+        };
         let mut element = inner.into_any_element();
         let layout_id = element.request_layout(window, cx);
         (layout_id, TextViewLayoutState { element })

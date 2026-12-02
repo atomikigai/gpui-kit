@@ -618,6 +618,7 @@ pub struct StoryContainer {
     width: Option<gpui_kit::Pixels>,
     height: Option<gpui_kit::Pixels>,
     story: Option<AnyView>,
+    create_story: Option<fn(&mut Window, &mut App) -> AnyView>,
     story_klass: Option<SharedString>,
     closable: bool,
     zoomable: Option<PanelControl>,
@@ -644,6 +645,7 @@ impl StoryContainer {
             width: None,
             height: None,
             story: None,
+            create_story: None,
             story_klass: None,
             closable: true,
             zoomable: Some(PanelControl::default()),
@@ -653,26 +655,20 @@ impl StoryContainer {
     }
 
     pub fn panel<S: Story>(window: &mut Window, cx: &mut App) -> Entity<Self> {
-        let name = S::title();
-        let description = S::description();
-        let story = S::new_view(window, cx);
-        let story_klass = S::klass();
-
-        let view = cx.new(|cx| {
-            let mut story = Self::new(window, cx)
-                .story(story.into(), story_klass)
-                .on_active(S::on_active_any);
-            story.focus_handle = cx.focus_handle();
+        cx.new(|cx| {
+            let mut story = Self::new(window, cx).on_active(S::on_active_any);
+            // Navigation reads the metadata of every story. Only a story that
+            // is opened needs to create its view and start its subscriptions.
+            story.create_story = Some(|window, cx| S::new_view(window, cx).into());
+            story.story_klass = Some(S::klass().into());
             story.closable = S::closable();
             story.zoomable = S::zoomable();
-            story.name = name.into();
-            story.description = description.into();
+            story.name = S::title().into();
+            story.description = S::description().into();
             story.title_bg = S::title_bg();
             story.paddings = S::paddings();
             story
-        });
-
-        view
+        })
     }
 
     pub fn width(mut self, width: gpui_kit::Pixels) -> Self {
@@ -687,8 +683,15 @@ impl StoryContainer {
 
     pub fn story(mut self, story: AnyView, story_klass: impl Into<SharedString>) -> Self {
         self.story = Some(story);
+        self.create_story = None;
         self.story_klass = Some(story_klass.into());
         self
+    }
+
+    fn load_story(&mut self, window: &mut Window, cx: &mut App) {
+        if let Some(create) = self.create_story.take() {
+            self.story = Some(create(window, cx));
+        }
     }
 
     pub fn on_active(mut self, on_active: fn(AnyView, bool, &mut Window, &mut App)) -> Self {
@@ -805,11 +808,14 @@ impl BasePanel for StoryContainer {
         println!("panel: {} zoomed: {}", self.name, zoomed);
     }
 
-    fn set_active(&mut self, active: bool, _window: &mut Window, cx: &mut Context<Self>) {
+    fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
         println!("panel: {} active: {}", self.name, active);
+        if active {
+            self.load_story(window, cx);
+        }
         if let Some(on_active) = self.on_active {
             if let Some(story) = self.story.clone() {
-                on_active(story, active, _window, cx);
+                on_active(story, active, window, cx);
             }
         }
     }
@@ -880,7 +886,8 @@ impl Focusable for StoryContainer {
     }
 }
 impl Render for StoryContainer {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.load_story(window, cx);
         div()
             .id("story-container")
             .size_full()

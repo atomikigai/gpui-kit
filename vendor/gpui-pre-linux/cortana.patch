@@ -1,0 +1,27 @@
+diff -ruN a/src/linux/dispatcher.rs b/src/linux/dispatcher.rs
+--- a/src/linux/dispatcher.rs	2006-07-23 20:21:28.000000000 -0500
++++ b/src/linux/dispatcher.rs	2026-12-01 08:38:05.571653807 -0500
+@@ -26,12 +26,21 @@
+ }
+ 
+ const MIN_THREADS: usize = 2;
++const MAX_DEFAULT_THREADS: usize = 4;
+ 
+ impl LinuxDispatcher {
+     pub fn new(main_sender: PriorityQueueCalloopSender<RunnableVariant>) -> Self {
+         let (background_sender, background_receiver) = PriorityQueueReceiver::new();
+-        let thread_count =
+-            std::thread::available_parallelism().map_or(MIN_THREADS, |i| i.get().max(MIN_THREADS));
++        // Cortana: cap default background workers to 4 (overridable via GPUI_BACKGROUND_THREADS)
++        // so high-core hosts do not keep 16-28 idle threads, stacks and glibc arenas alive.
++        let thread_count = std::env::var("GPUI_BACKGROUND_THREADS")
++            .ok()
++            .and_then(|value| value.parse::<usize>().ok())
++            .map(|count| count.max(MIN_THREADS))
++            .unwrap_or_else(|| {
++                std::thread::available_parallelism()
++                    .map_or(MIN_THREADS, |i| i.get().clamp(MIN_THREADS, MAX_DEFAULT_THREADS))
++            });
+ 
+         let mut background_threads = (0..thread_count)
+             .map(|i| {

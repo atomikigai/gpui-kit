@@ -1,0 +1,41 @@
+schema_version: 2
+id: gallery-table
+adapter: desktop
+timeout_ms: 60000
+covers:
+  - "crates/story/src/gallery.rs"
+  - "crates/story/src/lib.rs"
+  - "crates/component/src/table/**"
+display:
+  width: 1440
+  height: 900
+launch:
+  command: ["${repo}/target/release/gpui-component-story"]
+  env:
+    XDG_DATA_HOME: "${work}/data"
+steps:
+  - expect treeitem "Introduction" [selected]
+  - fill textbox "Search…" = DataTable
+  - expect treeitem "DataTable" [selected]
+  - 'expect button "Rows: 5000"'
+  - expect columnheader "Symbol"
+  - expect cell "0"
+  - screenshot table
+  - scroll cell "0" 18
+  - expect gone cell "0"
+  - click button "Go To"
+  - click menuitem "Top"
+  - expect cell "0"
+  - 'click button "Size: Medium"'
+  - click menuitem "Small"
+  - 'expect button "Size: Small"'
+  - fill textbox "Search…" = Introduction
+  - expect treeitem "Introduction" [selected]
+  - fill textbox "Search…" = DataTable
+  - expect treeitem "DataTable" [selected]
+  - 'expect button "Size: Small"'
+  - click button "Options"
+  - click menuitem "Cell Selectable"
+  - click button "Go To"
+  - 'click menuitem "Cell 5:3"'
+  - expect cell [selected]

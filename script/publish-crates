@@ -11,6 +11,7 @@ for package in \
   gpui-base \
   gpui-fps \
   gpui-component \
+  gpui-kit-html \
   gpui-kit \
   gpui-webview \
   gpui-shell

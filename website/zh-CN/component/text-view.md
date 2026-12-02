@@ -46,6 +46,8 @@ TextView::markdown("preview", markdown_source)
 TextView::html("html-preview", "<strong>Hello</strong>")
 ```
 
+`TextView::html` 默认阻止远程图片，并在调用 `image_source` 回调前检查地址。内嵌的 `data:` 图片会直接解码，应用可以在回调中解析 `cid:` 附件。读者选择加载远程图片后，调用 `.allow_remote_images(true)`。如果需要 CSS 表格布局、背景图片和 HiDPI 渲染，请参阅 [HTML 文档](../docs/html-document.md)。
+
 ### 放在有底色的容器里
 
 没有显式设置 `.style()` 的 `TextView` 会跟随容器的文字颜色。如果底色与页面明暗相反，例如 `Filled` 样式的 [Bubble](bubble.md)，链接、次要文字、代码和表格背景、边框、选择色也会从这个颜色推算，并且不使用语法高亮，所以内容不需要额外设置样式：

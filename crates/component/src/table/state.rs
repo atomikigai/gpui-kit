@@ -1867,21 +1867,21 @@ where
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let el = h_flex().h_full().flex_shrink_0();
-        let selectable = self.col_selectable
+        h_flex()
+            .h_full()
+            .flex_shrink_0()
+            .when(self.is_highlighted_column(col_ix), |column| {
+                column.bg(cx.theme().tokens.table_active)
+            })
+    }
+
+    fn is_highlighted_column(&self, col_ix: usize) -> bool {
+        self.col_selectable
+            && self.selected_col() == Some(col_ix)
             && self
                 .col_groups
                 .get(col_ix)
-                .map(|col_group| col_group.column.selectable)
-                .unwrap_or(false);
-
-        // `selected_col()` is `None` outside column mode, so a selected cell
-        // never leaves its column highlighted.
-        if selectable && self.selected_col() == Some(col_ix) {
-            el.bg(cx.theme().tokens.table_active)
-        } else {
-            el
-        }
+                .is_some_and(|col_group| col_group.column.selectable)
     }
 
     /// The other half of that band, for the boundary on the *left* of column
@@ -2740,52 +2740,54 @@ where
         let is_cell_selected = self.selected_cell() == Some((row_ix, col_ix));
         let is_cell_right_clicked = self.right_clicked_cell == Some((row_ix, col_ix));
 
-        self.render_col_wrap(Some(row_ix), col_ix, window, cx)
-            .child(
-                self.a11y_cell(
-                    self.render_cell(Some(row_ix), col_ix, window, cx)
-                        .id(table_cell_id(row_ix, col_ix))
-                        .test_support(),
-                    row_ix,
-                    col_ix,
-                    window,
-                    cx,
-                )
-                .relative()
-                .child(self.measure_render_td(row_ix, col_ix, window, cx))
-                .when(is_cell_selected, |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .bg(cx.theme().tokens.table_active)
-                            .border_1()
-                            .border_color(cx.theme().table_active_border),
-                    )
-                })
-                .when(is_cell_right_clicked && !is_cell_selected, |this| {
-                    this.child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .border_1()
-                            .border_color(cx.theme().table_active_border.opacity(0.5)),
-                    )
-                })
-                .when(self.cell_selectable, |this| {
-                    this.on_click(cx.listener(move |table, e, window, cx| {
-                        cx.stop_propagation();
-                        table.on_cell_click(e, row_ix, col_ix, window, cx);
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |table, e, window, cx| {
-                            table.on_cell_right_click(e, row_ix, col_ix, window, cx);
-                        }),
-                    )
+        // Scrollable cells already receive their column size and origin from
+        // TableRowCells. Paint column selection on the cell without another flex node.
+        self.a11y_cell(
+            self.render_cell(Some(row_ix), col_ix, window, cx)
+                .id(table_cell_id(row_ix, col_ix))
+                .test_support(),
+            row_ix,
+            col_ix,
+            window,
+            cx,
+        )
+        .relative()
+        .when(self.is_highlighted_column(col_ix), |cell| {
+            cell.bg(cx.theme().tokens.table_active)
+        })
+        .child(self.measure_render_td(row_ix, col_ix, window, cx))
+        .when(is_cell_selected, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .bg(cx.theme().tokens.table_active)
+                    .border_1()
+                    .border_color(cx.theme().table_active_border),
+            )
+        })
+        .when(is_cell_right_clicked && !is_cell_selected, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .border_1()
+                    .border_color(cx.theme().table_active_border.opacity(0.5)),
+            )
+        })
+        .when(self.cell_selectable, |this| {
+            this.on_click(cx.listener(move |table, e, window, cx| {
+                cx.stop_propagation();
+                table.on_cell_click(e, row_ix, col_ix, window, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |table, e, window, cx| {
+                    table.on_cell_right_click(e, row_ix, col_ix, window, cx);
                 }),
             )
-            .into_any_element()
+        })
+        .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]

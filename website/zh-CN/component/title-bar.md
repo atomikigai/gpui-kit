@@ -16,6 +16,18 @@ use gpui_kit::component::TitleBar;
 
 ## 用法
 
+### Cortana 桌面窗口预设
+
+设置当前主题模式后调用 `apply_cortana_theme(cx)`，切换模式后再调用一次。该预设沿用标准 TitleBar 的拖动、双击和平台窗口控件。请提供控件的本地化名称，并用 `TitleBar::window_options()` 配置窗口。
+
+```rust
+use gpui_kit::component::{TitleBar, WindowControlLabels, desktop_shell::apply_cortana_theme};
+
+apply_cortana_theme(cx);
+TitleBar::cortana(WindowControlLabels::new("最小化", "最大化", "还原", "关闭 Mail"))
+    .child(div().child("Mail"))
+```
+
 ### 基础标题栏
 
 ```rust
