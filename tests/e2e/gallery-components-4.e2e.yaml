@@ -175,7 +175,6 @@ steps:
   - 'expect button "Size: Medium"'
   - fill textbox "Search…" = Textarea
   - expect treeitem "Textarea" [selected]
-  - wait 800
   - click checkbox "Readonly"
   - expect checkbox "Readonly" [checked]
   - expect button "Restore draft" [disabled]

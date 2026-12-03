@@ -201,14 +201,15 @@ steps:
   - expect gone menu
   - fill textbox "Search…" = Marker
   - expect treeitem "Marker" [selected]
+  - expect button "Retry"
   - expect button "Open draft"
-  - screenshot marker-before
-  - click button "Open draft"
+  - screenshot marker-motion-before
+  - wait 700
   - wait 400
-  - screenshot marker-after
+  - screenshot marker-motion-after
   - expect_visual:
-      before: marker-before
-      after: marker-after
+      before: marker-motion-before
+      after: marker-motion-after
       region: [440, 360, 1290, 1980]
       expect: changed
       threshold_percent: 0.01

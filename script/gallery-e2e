@@ -272,8 +272,10 @@ SPEC: dict[str, list[str]] = {
         "expect gone menu",
     ],
     "Marker": [
+        # Markers only present: their loading styles must keep moving.
+        'expect button "Retry"',
         'expect button "Open draft"',
-        *visual("marker", ['click button "Open draft"']),
+        *animated("marker"),
     ],
     "Meter": [
         'expect meter "Disk"',
@@ -455,8 +457,6 @@ SPEC: dict[str, list[str]] = {
         *resized("tag"),
     ],
     "Textarea": [
-        # The story settles its layout over the first frames after it opens.
-        'wait 800',
         'click checkbox "Readonly"',
         'expect checkbox "Readonly" [checked]',
         'expect button "Restore draft" [disabled]',
