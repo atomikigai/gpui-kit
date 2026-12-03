@@ -1738,7 +1738,14 @@ mod tests {
 
     #[::core::prelude::v1::test]
     fn workspace_mathjax_root_is_installed_by_the_website_package() {
-        let package = workspace_mathjax_root().join("../../package.json");
+        // `website/node_modules/mathjax-full` up two levels, taken lexically: the kernel cannot
+        // resolve `..` through `node_modules` before `npm install` has created it.
+        let root = workspace_mathjax_root();
+        let package = root
+            .ancestors()
+            .nth(2)
+            .expect("mathjax root has a website directory")
+            .join("package.json");
         let manifest = std::fs::read_to_string(&package)
             .unwrap_or_else(|err| panic!("read {}: {err}", package.display()));
         assert!(manifest.contains(r#""rehype-mathjax""#));
