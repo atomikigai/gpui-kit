@@ -26,7 +26,7 @@ gpui-kit             应用唯一需要依赖的 crate
 本 Fork 发布的 GPUI 已经打好性能、输入和无障碍补丁：只需一行依赖，无需 `[patch]` 表。
 
 ```toml
-gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0" }
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.1" }
 ```
 
 补丁内容以及保证可复现的工具，见 [docs/FORK.md](docs/FORK.md)。

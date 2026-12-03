@@ -23,12 +23,13 @@ covers:
   - "crates/component/src/marker.rs"
   - "crates/component/src/menu/**"
 display:
-  width: 1440
-  height: 900
+  width: 1920
+  height: 2600
 launch:
   command: ["${repo}/target/release/gpui-component-story"]
   env:
     XDG_DATA_HOME: "${work}/data"
+    GPUI_STORY_WINDOW_SIZE: "1600x2200"
 steps:
   - fill textbox "Search…" = Dialog
   - expect treeitem "Dialog" [selected]
@@ -44,14 +45,34 @@ steps:
   - click button "Unified"
   - fill textbox "Search…" = Dock
   - expect treeitem "Dock" [selected]
+  - click button "Collapse"
+  - expect button "Expand"
+  - click button "Expand"
   - expect button "Collapse"
   - fill textbox "Search…" = DropdownButton
   - expect treeitem "DropdownButton" [selected]
-  - expect button "Export"
   - expect count button "More options" = 3
+  - expect status "Nothing yet"
+  - click button "Export"
+  - expect status "Exported current view"
   - fill textbox "Search…" = Editor Diff
   - expect treeitem "Editor Diff" [selected]
-  - expect button "Options"
+  - expect textbox "Original"
+  - expect textbox "Modified"
+  - screenshot editor-diff-before
+  - click button "Options"
+  - click menuitem "Facing center"
+  - wait 400
+  - screenshot editor-diff-after
+  - expect_visual:
+      before: editor-diff-before
+      after: editor-diff-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - click button "Options"
+  - click menuitem "Both on left"
   - fill textbox "Search…" = Editor
   - expect treeitem "Editor" [selected]
   - click tab "Decorations"
@@ -62,10 +83,29 @@ steps:
   - expect treeitem "Empty" [selected]
   - expect button "Create project"
   - expect textbox "Search projects…" = "Archive"
+  - scroll @900,1300 10
+  - click button "Clear search"
+  - expect textbox "Search projects…" = ""
   - fill textbox "Search…" = Form
   - expect treeitem "Form" [selected]
-  - expect checkbox "Use this color for future events"
-  - expect button "Subscribe our newsletter"
+  - click checkbox "Use this color for future events"
+  - expect checkbox "Use this color for future events" [checked]
+  - screenshot form-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot form-size-after
+  - expect_visual:
+      before: form-size-before
+      after: form-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - fill textbox "Search…" = GridLayout
   - expect treeitem "GridLayout" [selected]
   - click button "Horizontal"
@@ -83,11 +123,32 @@ steps:
   - expect button "Slow Open (1000ms)"
   - fill textbox "Search…" = Icon
   - expect treeitem "Icon" [selected]
-  - expect button "Search"
-  - expect button "Actions"
+  - expect button "Searching"
+  - screenshot icon-before
+  - click button "Search"
+  - wait 400
+  - screenshot icon-after
+  - expect_visual:
+      before: icon-before
+      after: icon-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = Image
   - expect treeitem "Image" [selected]
-  - screenshot image
+  - screenshot image-scroll-before
+  - scroll @700,500 6
+  - wait 400
+  - screenshot image-scroll-after
+  - expect_visual:
+      before: image-scroll-before
+      after: image-scroll-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - scroll @700,500 -6
   - fill textbox "Search…" = Input
   - expect treeitem "Input" [selected]
   - fill textbox "Enter text here..." = Hola, ñandú
@@ -99,7 +160,17 @@ steps:
   - expect button "Copy URL"
   - fill textbox "Search…" = Kbd
   - expect treeitem "Kbd" [selected]
-  - screenshot kbd
+  - screenshot kbd-before
+  - hover @700,400
+  - wait 400
+  - screenshot kbd-after
+  - expect_visual:
+      before: kbd-before
+      after: kbd-after
+      region: [440, 360, 1290, 1980]
+      expect: unchanged
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = Label
   - expect treeitem "Label" [selected]
   - fill textbox "Search labels" = account
@@ -107,7 +178,12 @@ steps:
   - fill textbox "Search…" = Layout Direction
   - expect treeitem "Layout Direction" [selected]
   - expect tab "الحساب" [selected]
-  - expect checkbox "تذكرني"
+  - click tab "الإعدادات"
+  - expect tab "الإعدادات" [selected]
+  - click button "Switch to Right to Left"
+  - expect button "Switch to Left to Right"
+  - click button "Switch to Left to Right"
+  - expect button "Switch to Right to Left"
   - fill textbox "Search…" = List
   - expect treeitem "List" [selected]
   - fill textbox "Search..." = Inc
@@ -126,4 +202,15 @@ steps:
   - fill textbox "Search…" = Marker
   - expect treeitem "Marker" [selected]
   - expect button "Open draft"
+  - screenshot marker-before
+  - click button "Open draft"
+  - wait 400
+  - screenshot marker-after
+  - expect_visual:
+      before: marker-before
+      after: marker-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - expect treeitem "Marker"

@@ -6,7 +6,7 @@ to copy.
 
 ```toml
 [dependencies]
-gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0" }
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.1" }
 # or, next to a local checkout:
 gpui-kit = { path = "../gpui-kit/crates/kit" }
 ```
@@ -27,6 +27,7 @@ are vendored and linked to each other by `path`:
 | `gpui-pre-wgpu` | Patched | Renderer: persistent bind groups, in-place atlas updates, Vulkan ICD filter |
 | `gpui-pre-linux` | Patched | Background pool of 2 to 4 workers |
 | `accesskit_unix` | Patched | Publishes the tree on a private AT-SPI bus |
+| `accesskit_atspi_common` | Patched | Maps `expanded` to the AT-SPI `Expanded`/`Collapsed` states ([CORTANA.md](../vendor/accesskit_atspi_common/CORTANA.md)) |
 | `gpui-pre-platform`, `-apple`, `-ios`, `-macos`, `-web`, `-windows` | Depend on a patched crate | Unchanged sources |
 
 Each dependency keeps its exact `version` next to the `path`, so `cargo publish`
@@ -44,7 +45,7 @@ The optional GPUI Fast backend (`gpui-fast`) comes from crates.io unchanged.
 | `script/check-fork` | Commits a snapshot of the working tree to `target/fork-check/repo`, builds `fork-starter` against it as a `file://` git dependency and fails unless `gpui-pre`, its platform crates and `accesskit_unix` resolve from the fork alone. Prints the binary path. |
 | `script/linux-dev-deps` | Without root, downloads and extracts the `-dev` packages a Linux build links against (ALSA, WebKitGTK and its libsoup chain) into `target/native-deps`. Use `eval "$(script/linux-dev-deps)"` before `cargo`. |
 | `script/render-ab [REV] [PAIRS] [CORES]` | Builds the headless render benchmark at a revision and in the working tree, runs them interleaved on the same cores and reports the median ratio with a sign test. |
-| `script/gallery-e2e` | Generates `tests/e2e/gallery-components-*.e2e.yaml`: one block per gallery story that opens it and exercises it through the accessibility tree. `--check` fails if a story has no steps. |
+| `script/gallery-e2e` | Generates `tests/e2e/gallery-components-*.e2e.yaml`: one block per gallery story that opens it and exercises what it demonstrates — state changes read from the accessibility tree (pressed, checked, selected, expanded, values, names) and, where the tree cannot see it (size, animation, scroll, drawing), a before/after capture. The gallery runs at 1600×2200 so every control is in view. `--check` fails if a story has no steps. |
 
 ## Verification
 
@@ -54,7 +55,8 @@ script/vendor-gpui --check
 script/gallery-e2e --check
 cargo build --release -p gpui-component-story
 cortana e2e run --all                      # gallery, fork-starter, html-document, data table
-cargo test -p gpui-base -p gpui-component --lib
+cargo test -p gpui-base --lib
+cargo test -p gpui-component --lib --features test-support
 cargo test -p gpui-kit --features test-support
 script/render-ab HEAD 12                   # after a change on a rendering path
 ```
@@ -77,6 +79,24 @@ Cortana, Mail and PCSX2 depend on the sibling checkout by `path` and need no
 `[patch]` table for GPUI. Cortana's `we-ui` crate, which names `gpui-pre`
 directly, points at `vendor/gpui-pre` by path so there is one GPUI in the
 graph.
+
+## v0.13.1
+
+- **Accessibility**: `accesskit_atspi_common` is vendored and maps AccessKit's
+  `expanded` to AT-SPI, so open comboboxes, selects, date pickers, tree items
+  and accordions are announced as expanded on Linux (0.21.1 dropped the
+  state). Notifications are named by their title or message; a `Toggle` with
+  a text label is named by it and described by its tooltip, as `Button` is;
+  `Combobox` and `DatePicker` fall back to their placeholder for a name.
+- **API** (additive): `Toggle::accessibility_label`,
+  `Combobox::accessibility_label`, `DatePicker::accessibility_label` and
+  `gpui_base::combobox::Combobox::accessibility_label`.
+- **Gallery**: `GPUI_STORY_WINDOW_SIZE=WxH` opens the gallery at that size;
+  without it, a window opened before the display is known is capped at
+  1200×800 instead of overflowing it.
+- **Testing**: every gallery story is exercised for what it does, not only
+  for what it shows: state read from the accessibility tree after each action,
+  and before/after captures for size, motion, scroll and drawing.
 
 ## v0.13.0
 

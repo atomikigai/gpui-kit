@@ -22,22 +22,47 @@ covers:
   - "crates/component/src/tree.rs"
   - "crates/component/src/virtual_list.rs"
 display:
-  width: 1440
-  height: 900
+  width: 1920
+  height: 2600
 launch:
   command: ["${repo}/target/release/gpui-component-story"]
   env:
     XDG_DATA_HOME: "${work}/data"
+    GPUI_STORY_WINDOW_SIZE: "1600x2200"
 steps:
   - fill textbox "Search…" = Skeleton
   - expect treeitem "Skeleton" [selected]
-  - screenshot skeleton
+  - screenshot skeleton-motion-before
+  - wait 700
+  - wait 400
+  - screenshot skeleton-motion-after
+  - expect_visual:
+      before: skeleton-motion-before
+      after: skeleton-motion-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 1
   - fill textbox "Search…" = Slider
   - expect treeitem "Slider" [selected]
-  - expect slider
+  - click slider "Volume"
+  - screenshot slider-before
+  - "press ArrowRight"
+  - "press ArrowRight"
+  - "press ArrowRight"
+  - wait 400
+  - screenshot slider-after
+  - expect_visual:
+      before: slider-before
+      after: slider-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = Speech
   - expect treeitem "Speech" [selected]
-  - expect count textbox "Type or dictate" = 2
+  - fill textbox "Type or dictate" = dictado de prueba
+  - expect textbox "Type or dictate" = "dictado de prueba"
   - expect button "Dictation unavailable" [disabled]
   - fill textbox "Search…" = Sparkline
   - expect treeitem "Sparkline" [selected]
@@ -46,15 +71,58 @@ steps:
   - expect img "Requests per second"
   - fill textbox "Search…" = Spinner
   - expect treeitem "Spinner" [selected]
+  - screenshot spinner-motion-before
+  - wait 700
+  - wait 400
+  - screenshot spinner-motion-after
+  - expect_visual:
+      before: spinner-motion-before
+      after: spinner-motion-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - screenshot spinner-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot spinner-size-after
+  - expect_visual:
+      before: spinner-size-before
+      after: spinner-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot spinner
   - fill textbox "Search…" = StatusBar
   - expect treeitem "StatusBar" [selected]
   - expect button "Rust"
-  - expect button "UTF-8"
+  - click button "UTF-8"
+  - expect notification "Select encoding"
+  - click button "Rust"
+  - expect notification "Select language"
   - fill textbox "Search…" = Stepper
   - expect treeitem "Stepper" [selected]
-  - expect button "Options"
+  - screenshot stepper-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot stepper-size-after
+  - expect_visual:
+      before: stepper-size-before
+      after: stepper-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - fill textbox "Search…" = Switch
   - expect treeitem "Switch" [selected]
   - click button "Automatically transcribe downloaded episodes"
@@ -63,6 +131,22 @@ steps:
   - fill textbox "Search…" = Table
   - expect treeitem "Table" [selected]
   - expect count cell >= 10
+  - screenshot table-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot table-size-after
+  - expect_visual:
+      before: table-size-before
+      after: table-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - fill textbox "Search…" = Tabs
   - expect treeitem "Tabs" [selected]
   - scroll @700,600 6
@@ -73,20 +157,55 @@ steps:
   - expect tab "Tab 0" [selected]
   - fill textbox "Search…" = Tag
   - expect treeitem "Tag" [selected]
+  - screenshot tag-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot tag-size-after
+  - expect_visual:
+      before: tag-size-before
+      after: tag-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot tag
   - fill textbox "Search…" = Textarea
   - expect treeitem "Textarea" [selected]
+  - wait 800
+  - click checkbox "Readonly"
+  - expect checkbox "Readonly" [checked]
+  - expect button "Restore draft" [disabled]
+  - click checkbox "Readonly"
+  - expect checkbox "Readonly" [!checked]
+  - expect button "Restore draft" [!disabled]
   - expect button "Insert command"
-  - expect button "Attach image"
   - fill textbox "Search…" = Theme Colors
   - expect treeitem "Theme Colors" [selected]
-  - expect button "Set Theme"
-  - expect button "Toggle Primary submenu"
+  - fill textbox "Search..." = Danger
+  - expect button "Toggle Danger submenu"
+  - expect gone button "Toggle Primary submenu"
   - fill textbox "Search…" = TimeField
   - expect treeitem "TimeField" [selected]
+  - screenshot time-field-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot time-field-size-after
+  - expect_visual:
+      before: time-field-size-before
+      after: time-field-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot time-field
   - fill textbox "Search…" = Timeline
   - expect treeitem "Timeline" [selected]
   - expect list "Deployment"
@@ -98,8 +217,12 @@ steps:
   - expect button "Next Step"
   - fill textbox "Search…" = Toggle
   - expect treeitem "Toggle" [selected]
-  - 'expect button "Size: Medium"'
-  - screenshot toggle
+  - click button "Favorite"
+  - expect button "Favorite" [pressed]
+  - click button "Favorite"
+  - expect button "Favorite" [!pressed]
+  - click button "Bold"
+  - expect button "Bold" [pressed]
   - fill textbox "Search…" = Toolbar
   - expect treeitem "Toolbar" [selected]
   - expect group "Formatting"
@@ -109,11 +232,31 @@ steps:
   - expect treeitem "Tooltip" [selected]
   - expect checkbox "Remember me" [checked]
   - expect radio "Radio with tooltip" [checked]
-  - hover button "Toggle bold"
+  - screenshot tooltip-before
+  - hover button "Bold"
+  - wait 600
+  - wait 400
+  - screenshot tooltip-after
+  - expect_visual:
+      before: tooltip-before
+      after: tooltip-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - expect button "Toggle favorite"
   - fill textbox "Search…" = Tree
   - expect treeitem "Tree" [selected]
-  - expect button "Select Item"
+  - click treeitem "docs"
+  - expect treeitem "docs" [selected,expanded]
+  - 'expect label "Selected: ./docs"'
+  - press ArrowLeft
+  - expect treeitem "docs" [collapsed]
+  - press ArrowRight
+  - expect treeitem "docs" [expanded]
+  - press ArrowLeft
+  - click button "Select Item"
+  - 'expect label ~"Selected: ./"'
   - fill textbox "Search…" = VirtualList
   - expect treeitem "VirtualList" [selected]
   - click button "Bottom"

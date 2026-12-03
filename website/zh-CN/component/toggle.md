@@ -230,5 +230,5 @@ impl Render for ReportView {
 
 1. 需要按钮式反馈时优先使用 Toggle，而不是 Switch。
 2. 一组相关选项应使用 `ToggleGroup` 统一管理。
-3. 图标型 Toggle 最好补充 tooltip 或可访问标签。
+3. Toggle 的可访问名称依次取文字 label、tooltip。只有图标的 Toggle 请用 `.accessibility_label("Favorite")` 或 tooltip 命名；有文字 label 时，tooltip 作为它的描述。
 4. Toggle 状态应与实际业务状态保持同步，避免视觉与数据不一致。

@@ -24,12 +24,13 @@ covers:
   - "crates/component/src/shimmer.rs"
   - "crates/component/src/sidebar/**"
 display:
-  width: 1440
-  height: 900
+  width: 1920
+  height: 2600
 launch:
   command: ["${repo}/target/release/gpui-component-story"]
   env:
     XDG_DATA_HOME: "${work}/data"
+    GPUI_STORY_WINDOW_SIZE: "1600x2200"
 steps:
   - fill textbox "Search…" = Meter
   - expect treeitem "Meter" [selected]
@@ -47,7 +48,17 @@ steps:
   - fill textbox "Search…" = Message
   - expect treeitem "Message" [selected]
   - expect button "Copy message"
-  - expect button "Like message"
+  - screenshot message-before
+  - click button "Like message"
+  - wait 400
+  - screenshot message-after
+  - expect_visual:
+      before: message-before
+      after: message-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = MessageScroller
   - expect treeitem "MessageScroller" [selected]
   - fill textbox "Write a message…" = Hola desde el E2E
@@ -55,11 +66,22 @@ steps:
   - expect textbox "Write a message…" = ""
   - fill textbox "Search…" = NativeMenu
   - expect treeitem "NativeMenu" [selected]
-  - expect button "Open Menu"
+  - screenshot native-menu-before
+  - click button "Open Menu"
+  - wait 400
+  - screenshot native-menu-after
+  - expect_visual:
+      before: native-menu-before
+      after: native-menu-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - press Escape
   - fill textbox "Search…" = Notification
   - expect treeitem "Notification" [selected]
   - click button "Show Notification"
-  - expect button "Show Notification"
+  - expect notification "This is a notification."
   - fill textbox "Search…" = NumberInput
   - expect treeitem "NumberInput" [selected]
   - expect textbox "Normal Integer" = "1"
@@ -70,12 +92,27 @@ steps:
   - expect textbox "Normal Integer" = "1"
   - fill textbox "Search…" = OtpInput
   - expect treeitem "OtpInput" [selected]
-  - expect button "Options"
-  - screenshot otp-input
+  - screenshot otp-input-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot otp-input-size-after
+  - expect_visual:
+      before: otp-input-size-before
+      after: otp-input-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - fill textbox "Search…" = Pagination
   - expect treeitem "Pagination" [selected]
   - expect landmark "Pagination"
-  - expect button "Next"
+  - click button "6"
+  - expect button "7"
   - fill textbox "Search…" = Popover
   - expect treeitem "Popover" [selected]
   - click button "Popup Form"
@@ -85,6 +122,11 @@ steps:
   - expect gone dialog "Popup Form"
   - fill textbox "Search…" = Progress
   - expect treeitem "Progress" [selected]
+  - 'click button "Value: 25%"'
+  - click menuitem "75%"
+  - 'expect button "Value: 75%"'
+  - 'click button "Value: 75%"'
+  - click menuitem "25%"
   - 'expect button "Value: 25%"'
   - fill textbox "Search…" = Questionnaire
   - expect treeitem "Questionnaire" [selected]
@@ -106,11 +148,24 @@ steps:
   - expect radio "2 stars" in group "Disabled rating" [checked,disabled]
   - fill textbox "Search…" = Resizable
   - expect treeitem "Resizable" [selected]
+  - click button "Hide Left"
+  - expect button "Show Left"
+  - click button "Show Left"
   - expect button "Hide Left"
   - fill textbox "Search…" = Scrollbar
   - expect treeitem "Scrollbar" [selected]
-  - expect button "Options"
-  - screenshot scrollbar
+  - screenshot scrollbar-scroll-before
+  - scroll @700,500 6
+  - wait 400
+  - screenshot scrollbar-scroll-after
+  - expect_visual:
+      before: scrollbar-scroll-before
+      after: scrollbar-scroll-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - scroll @700,500 -6
   - fill textbox "Search…" = Select
   - expect treeitem "Select" [selected]
   - click combobox "Programming language"
@@ -122,13 +177,21 @@ steps:
   - expect label ~"GPUI Component is a Rust GUI"
   - fill textbox "Search…" = Settings
   - expect treeitem "Settings" [selected]
-  - expect label "Dark Mode"
-  - expect checkbox "Auto Switch Theme"
+  - click checkbox "Auto Switch Theme"
+  - expect checkbox "Auto Switch Theme" [checked]
+  - click button "Increment" in spinbutton "Font Size"
+  - expect spinbutton "Font Size" = "15"
+  - click button "Decrement" in spinbutton "Font Size"
+  - expect spinbutton "Font Size" = "14"
   - fill textbox "Search…" = Shell
   - expect treeitem "Shell" [selected]
   - expect label "0 / 10 watched"
-  - expect count button "Watch Apple" = 2
-  - expect button "Reload script"
+  - click button "Watch all"
+  - expect label "10 / 10 watched"
+  - click tab "Off"
+  - expect tab "Off" [selected]
+  - click tab "Quotes · 50 ms"
+  - expect tab "Quotes · 50 ms" [selected]
   - fill textbox "Search…" = Sheet
   - expect treeitem "Sheet" [selected]
   - click button "Right Sheet..."
@@ -143,5 +206,15 @@ steps:
   - fill textbox "Search…" = Sidebar
   - expect treeitem "Sidebar" [selected]
   - expect button "New Project"
-  - expect group "Platform"
+  - screenshot sidebar-before
+  - click button "Toggle Models submenu"
+  - wait 400
+  - screenshot sidebar-after
+  - expect_visual:
+      before: sidebar-before
+      after: sidebar-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - expect treeitem "Sidebar"

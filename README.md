@@ -37,7 +37,7 @@ This fork ships GPUI with its performance, input and accessibility patches
 applied: depend on it with one line and no `[patch]` table.
 
 ```toml
-gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0" }
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.1" }
 ```
 
 See [docs/FORK.md](docs/FORK.md) for what is patched and the tools that keep it reproducible.

@@ -129,11 +129,22 @@ pub fn create_new_window_with_size<F, E>(
     E: Into<AnyView>,
     F: FnOnce(&mut Window, &mut App) -> E + Send + 'static,
 {
+    let explicit = window_size.is_some();
     let mut window_size = window_size.unwrap_or(size(px(1600.0), px(1200.0)));
-    if let Some(display) = cx.primary_display() {
-        let display_size = display.bounds().size;
-        window_size.width = window_size.width.min(display_size.width * 0.85);
-        window_size.height = window_size.height.min(display_size.height * 0.85);
+    match cx.primary_display() {
+        Some(display) => {
+            let display_size = display.bounds().size;
+            window_size.width = window_size.width.min(display_size.width * 0.85);
+            window_size.height = window_size.height.min(display_size.height * 0.85);
+        }
+        // Wayland reports outputs only after the first roundtrip, so no display
+        // is known yet: stay within a common laptop screen instead of opening
+        // a window larger than it.
+        None if !explicit => {
+            window_size.width = window_size.width.min(px(1200.0));
+            window_size.height = window_size.height.min(px(800.0));
+        }
+        None => {}
     }
     let window_bounds = Bounds::centered(None, window_size, cx);
     let title = SharedString::from(title.to_string());

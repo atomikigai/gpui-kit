@@ -22,6 +22,48 @@ STORIES = ROOT / "crates/story/src/stories"
 OUT = ROOT / "tests/e2e"
 PARTS = 4
 
+
+# The story area of a 1920×2600 capture of the 1600×2200 gallery window,
+# right of the sidebar; visual checks compare it before and after an action.
+# The tall window keeps every story's controls in view without scrolling.
+CONTENT = [440, 360, 1290, 1980]
+
+
+def slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+
+
+def visual(name: str, actions: list, expect: str = "changed", tolerance: int = 4) -> list:
+    """Run `actions` and check that the story area changed (or did not).
+
+    `tolerance` is the per-channel difference a pixel needs to count as changed.
+    """
+    return [
+        f"screenshot {name}-before",
+        *actions,
+        "wait 400",
+        f"screenshot {name}-after",
+        {"expect_visual": {"before": f"{name}-before", "after": f"{name}-after", "region": CONTENT, "expect": expect, "threshold_percent": 0.01, "channel_tolerance": tolerance}},
+    ]
+
+
+def resized(name: str) -> list:
+    """Switch the story to Large with its size menu, check it redrew, switch back."""
+    return visual(
+        f"{name}-size",
+        ['click button "Size: Medium"', 'click menuitem "Large"', 'expect button "Size: Large"'],
+    ) + ['click button "Size: Large"', 'click menuitem "Medium"', 'expect button "Size: Medium"']
+
+
+def animated(name: str, tolerance: int = 4) -> list:
+    """Two captures 700 ms apart differ: the story animates."""
+    return visual(f"{name}-motion", ["wait 700"], tolerance=tolerance)
+
+
+def scrolled(name: str) -> list:
+    """The story scrolls: its content moves under the wheel."""
+    return visual(f"{name}-scroll", ["scroll @700,500 6"]) + ["scroll @700,500 -6"]
+
 # Steps run after the story is selected. Close what a step opens (Escape) so
 # the search field stays reachable for the next story.
 SPEC: dict[str, list[str]] = {
@@ -31,7 +73,11 @@ SPEC: dict[str, list[str]] = {
         'expect button "Is it accessible?"',
         'expect button "Disabled item" [disabled]',
     ],
-    "Alert": ['expect button "Size: Medium"', "screenshot alert"],
+    "Alert": [
+        'expect notification "Workspace settings saved"',
+        'expect count notification >= 4',
+        *resized("alert"),
+    ],
     "AlertDialog": [
         'click button "Delete File"',
         'expect alertdialog "Delete File"',
@@ -39,11 +85,28 @@ SPEC: dict[str, list[str]] = {
         "press Escape",
         'expect gone alertdialog "Delete File"',
     ],
-    "Attachment": ['expect button "Open"', 'expect link "Retry"'],
-    "Avatar": ['expect button "Size: Medium"', "screenshot avatar"],
-    "Badge": ['expect button "Size: Medium"', "screenshot badge"],
-    "Breadcrumb": ["expect count link >= 3"],
-    "Bubble": ['expect button "Open report"', 'expect button "Show error details"'],
+    "Attachment": [
+        'expect button "Open"',
+        *visual("attachment", ['click link "Retry"']),
+    ],
+    "Avatar": [
+        *resized("avatar"),
+    ],
+    "Badge": [
+        *resized("badge"),
+    ],
+    "Breadcrumb": [
+        'expect listitem "Home"',
+        'expect link "Projects"',
+        *visual("breadcrumb", ['click link "Projects"']),
+    ],
+    "Bubble": [
+        'expect button "Open report"',
+        'click button "Show more"',
+        'expect button "Show less"',
+        'click button "Show less"',
+        'expect button "Show more"',
+    ],
     "Button": [
         'expect button "Primary"',
         'expect button "Danger"',
@@ -63,7 +126,8 @@ SPEC: dict[str, list[str]] = {
     "Carousel": [
         'expect count landmark "Carousel" >= 2',
         'expect count group "Slide 1 of 3" >= 1',
-        'expect count button "Next slide" >= 1',
+        *visual("carousel", ['click button "Go to slide 2"']),
+        'click button "Go to slide 1"',
     ],
     "Chart": ['click button "Replay"', 'expect button "Replay"'],
     "Checkbox": [
@@ -72,17 +136,46 @@ SPEC: dict[str, list[str]] = {
         'expect checkbox "Checked" [checked,disabled]',
     ],
     "Clipboard": ['expect textbox = "https://github.com"', 'click button "Copy"', 'expect button "Copy"'],
-    "Collapsible": ['expect button "Billing"', 'expect checkbox "Push notifications" [checked]'],
-    "ColorPicker": ['expect button "Size: Medium"', "screenshot color-picker"],
-    "Combobox": ["expect count combobox >= 5"],
+    "Collapsible": [
+        'expect checkbox "Push notifications" [checked]',
+        *visual("collapsible", ['click button "Billing"']),
+    ],
+    "ColorPicker": [
+        'click button "Brand color"',
+        "wait 300",
+        "press Escape",
+        *resized("color-picker"),
+    ],
+    "Combobox": [
+        'click combobox "Select industry category"',
+        'expect combobox "Select industry category" [expanded]',
+        "press Escape",
+        'expect combobox "Select industry category" [!expanded]',
+        'expect count combobox >= 5',
+    ],
     "Command": [
         'expect count textbox "Type a command or search..." >= 2',
-        'expect listitem "Profile"',
         'expect listitem "Calculator" [disabled]',
+        'click listitem "Search Emoji"',
+        'expect listitem "Search Emoji" [selected]',
+        'expect listitem "Calendar" [!selected]',
     ],
-    "DataTable": ['expect button "Rows: 5000"', 'expect columnheader "Symbol"'],
-    "DatePicker": ["expect count combobox >= 1"],
-    "DescriptionList": ['expect button "Options"', "screenshot description-list"],
+    "DataTable": [
+        'expect button "Rows: 5000"',
+        'expect columnheader "Symbol"',
+        *visual("data-table-sort", ['click button "Sort by Symbol"']),
+    ],
+    "DescriptionList": [
+        *resized("description-list"),
+    ],
+    "DatePicker": [
+        'click combobox "Select birthday"',
+        'expect combobox "Select birthday" [expanded]',
+        'expect count button "Previous month" >= 1',
+        "press Escape",
+        'expect gone button "Previous month"',
+        *resized("date-picker"),
+    ],
     "Dialog": [
         'click button "Open Dialog"',
         'expect dialog "Basic Dialog"',
@@ -91,20 +184,44 @@ SPEC: dict[str, list[str]] = {
         'expect gone dialog "Basic Dialog"',
     ],
     "Diff": ['click button "Split"', 'expect document "Diff for 4 files"', 'click button "Unified"'],
-    "Dock": ['expect button "Collapse"'],
-    "DropdownButton": [
-        'expect button "Export"',
-        'expect count button "More options" = 3',
+    "Dock": [
+        'click button "Collapse"',
+        'expect button "Expand"',
+        'click button "Expand"',
+        'expect button "Collapse"',
     ],
-    "Editor Diff": ['expect button "Options"'],
+    "DropdownButton": [
+        'expect count button "More options" = 3',
+        'expect status "Nothing yet"',
+        'click button "Export"',
+        'expect status "Exported current view"',
+    ],
+    "Editor Diff": [
+        'expect textbox "Original"',
+        'expect textbox "Modified"',
+        *visual("editor-diff", ['click button "Options"', 'click menuitem "Facing center"']),
+        'click button "Options"',
+        'click menuitem "Both on left"',
+    ],
     "Editor": [
         'click tab "Decorations"',
         'expect tab "Decorations" [selected]',
         'click tab "Code"',
         'expect tab "Code" [selected]',
     ],
-    "Empty": ['expect button "Create project"', 'expect textbox "Search projects…" = "Archive"'],
-    "Form": ['expect checkbox "Use this color for future events"', 'expect button "Subscribe our newsletter"'],
+    "Empty": [
+        'expect button "Create project"',
+        'expect textbox "Search projects…" = "Archive"',
+        # The search example sits below the fold.
+        'scroll @900,1300 10',
+        'click button "Clear search"',
+        'expect textbox "Search projects…" = ""',
+    ],
+    "Form": [
+        'click checkbox "Use this color for future events"',
+        'expect checkbox "Use this color for future events" [checked]',
+        *resized("form"),
+    ],
     "GridLayout": [
         'click button "Horizontal"',
         'expect button "Horizontal" [pressed]',
@@ -113,26 +230,51 @@ SPEC: dict[str, list[str]] = {
     ],
     "GroupBox": ['click radio "Dark"', 'expect radio "Dark" [checked]', 'click radio "System"'],
     "HoverCard": ['hover button "Fast Open (200ms)"', 'expect button "Slow Open (1000ms)"'],
-    "Icon": ['expect button "Search"', 'expect button "Actions"'],
-    "Image": ["screenshot image"],
+    "Icon": [
+        'expect button "Searching"',
+        *visual("icon", ['click button "Search"']),
+    ],
+    "Image": [
+        *scrolled("image"),
+    ],
     "Input": [
         'fill textbox "Enter text here..." = Hola, ñandú',
         'expect textbox "Enter text here..." = "Hola, ñandú"',
         'expect count button "Show password" >= 1',
     ],
     "Input Group": ['fill textbox "Search components" = button', 'expect button "Copy URL"'],
-    "Kbd": ["screenshot kbd"],
+    "Kbd": [
+        *visual("kbd", ['hover @700,400'], "unchanged"),
+    ],
     "Label": ['fill textbox "Search labels" = account', 'expect label "Account details"'],
-    "Layout Direction": ['expect tab "الحساب" [selected]', 'expect checkbox "تذكرني"'],
-    "List": ['fill textbox "Search..." = Inc', 'expect label ~"Inc"'],
-    "LiveRegion": ['expect status "Not saved"', 'click button "Save"', 'expect gone status "Not saved"'],
+    "Layout Direction": [
+        'expect tab "الحساب" [selected]',
+        'click tab "الإعدادات"',
+        'expect tab "الإعدادات" [selected]',
+        'click button "Switch to Right to Left"',
+        'expect button "Switch to Left to Right"',
+        'click button "Switch to Left to Right"',
+        'expect button "Switch to Right to Left"',
+    ],
+    "List": [
+        'fill textbox "Search..." = Inc',
+        'expect label ~"Inc"',
+    ],
+    "LiveRegion": [
+        'expect status "Not saved"',
+        'click button "Save"',
+        'expect gone status "Not saved"',
+    ],
     "Menu": [
         'click button "Destructive Actions"',
         "expect menu",
         "press Escape",
         "expect gone menu",
     ],
-    "Marker": ['expect button "Open draft"'],
+    "Marker": [
+        'expect button "Open draft"',
+        *visual("marker", ['click button "Open draft"']),
+    ],
     "Meter": [
         'expect meter "Disk"',
         'expect status "Filling up"',
@@ -146,16 +288,22 @@ SPEC: dict[str, list[str]] = {
         'expect status "Plenty of space"',
         'expect count meter "Battery" = 3',
     ],
-    "Message": ['expect button "Copy message"', 'expect button "Like message"'],
+    "Message": [
+        'expect button "Copy message"',
+        *visual("message", ['click button "Like message"']),
+    ],
     "MessageScroller": [
         'fill textbox "Write a message…" = Hola desde el E2E',
         'click button "Send"',
         'expect textbox "Write a message…" = ""',
     ],
-    "NativeMenu": ['expect button "Open Menu"'],
+    "NativeMenu": [
+        *visual("native-menu", ['click button "Open Menu"']),
+        "press Escape",
+    ],
     "Notification": [
         'click button "Show Notification"',
-        'expect button "Show Notification"',
+        'expect notification "This is a notification."',
     ],
     "NumberInput": [
         'expect textbox "Normal Integer" = "1"',
@@ -165,8 +313,14 @@ SPEC: dict[str, list[str]] = {
         "press ArrowDown",
         'expect textbox "Normal Integer" = "1"',
     ],
-    "OtpInput": ['expect button "Options"', "screenshot otp-input"],
-    "Pagination": ['expect landmark "Pagination"', 'expect button "Next"'],
+    "OtpInput": [
+        *resized("otp-input"),
+    ],
+    "Pagination": [
+        'expect landmark "Pagination"',
+        'click button "6"',
+        'expect button "7"',
+    ],
     "Popover": [
         'click button "Popup Form"',
         'expect dialog "Popup Form"',
@@ -174,7 +328,14 @@ SPEC: dict[str, list[str]] = {
         "press Escape",
         'expect gone dialog "Popup Form"',
     ],
-    "Progress": ['expect button "Value: 25%"'],
+    "Progress": [
+        'click button "Value: 25%"',
+        'click menuitem "75%"',
+        'expect button "Value: 75%"',
+        'click button "Value: 75%"',
+        'click menuitem "25%"',
+        'expect button "Value: 25%"',
+    ],
     "Questionnaire": [
         'expect progressbar "Question 1 of 3"',
         'click radio "Question prompts"',
@@ -194,21 +355,40 @@ SPEC: dict[str, list[str]] = {
         'expect radio "3 stars" in group "Your rating" [!checked]',
         'expect radio "2 stars" in group "Disabled rating" [checked,disabled]',
     ],
-    "Resizable": ['expect button "Hide Left"'],
-    "Scrollbar": ['expect button "Options"', "screenshot scrollbar"],
+    "Resizable": [
+        'click button "Hide Left"',
+        'expect button "Show Left"',
+        'click button "Show Left"',
+        'expect button "Hide Left"',
+    ],
+    "Scrollbar": [
+        *scrolled("scrollbar"),
+    ],
     "Select": [
         'click combobox "Programming language"',
         "press Escape",
         'expect combobox "Programming language"',
         "expect combobox [disabled]",
     ],
-    "Separator": ['expect label ~"GPUI Component is a Rust GUI"'],
-    "Settings": ['expect label "Dark Mode"', 'expect checkbox "Auto Switch Theme"'],
+    "Separator": [
+        'expect label ~"GPUI Component is a Rust GUI"',
+    ],
+    "Settings": [
+        'click checkbox "Auto Switch Theme"',
+        'expect checkbox "Auto Switch Theme" [checked]',
+        'click button "Increment" in spinbutton "Font Size"',
+        'expect spinbutton "Font Size" = "15"',
+        'click button "Decrement" in spinbutton "Font Size"',
+        'expect spinbutton "Font Size" = "14"',
+    ],
     "Shell": [
         'expect label "0 / 10 watched"',
-        # The Rust panel and the JavaScript panel draw the same watch list.
-        'expect count button "Watch Apple" = 2',
-        'expect button "Reload script"',
+        'click button "Watch all"',
+        'expect label "10 / 10 watched"',
+        'click tab "Off"',
+        'expect tab "Off" [selected]',
+        'click tab "Quotes · 50 ms"',
+        'expect tab "Quotes · 50 ms" [selected]',
     ],
     "Sheet": [
         'click button "Right Sheet..."',
@@ -218,24 +398,51 @@ SPEC: dict[str, list[str]] = {
         'expect gone dialog "Sheet Title"',
     ],
     "Shimmer": ['click button "Replay"', 'expect button "Replay"'],
-    "Sidebar": ['expect button "New Project"', 'expect group "Platform"'],
-    "Skeleton": ["screenshot skeleton"],
-    "Slider": ["expect slider"],
-    "Speech": ['expect count textbox "Type or dictate" = 2', 'expect button "Dictation unavailable" [disabled]'],
+    "Sidebar": [
+        'expect button "New Project"',
+        *visual("sidebar", ['click button "Toggle Models submenu"']),
+    ],
+    "Skeleton": [
+        # The pulse fades a light placeholder against white: a few levels per channel.
+        *animated("skeleton", tolerance=1),
+    ],
+    "Slider": [
+        'click slider "Volume"',
+        *visual("slider", ['"press ArrowRight"', '"press ArrowRight"', '"press ArrowRight"']),
+    ],
+    "Speech": [
+        'fill textbox "Type or dictate" = dictado de prueba',
+        'expect textbox "Type or dictate" = "dictado de prueba"',
+        'expect button "Dictation unavailable" [disabled]',
+    ],
     "Sparkline": [
         'expect img "Frame time"',
         'click button "Add Sample"',
         'expect img "Requests per second"',
     ],
-    "Spinner": ['expect button "Size: Medium"', "screenshot spinner"],
-    "StatusBar": ['expect button "Rust"', 'expect button "UTF-8"'],
-    "Stepper": ['expect button "Options"'],
+    "Spinner": [
+        *animated("spinner"),
+        *resized("spinner"),
+    ],
+    "StatusBar": [
+        'expect button "Rust"',
+        'click button "UTF-8"',
+        'expect notification "Select encoding"',
+        'click button "Rust"',
+        'expect notification "Select language"',
+    ],
+    "Stepper": [
+        *resized("stepper"),
+    ],
     "Switch": [
         'click button "Automatically transcribe downloaded episodes"',
         'expect button "Automatically transcribe downloaded episodes" [pressed]',
         'expect button "Airplane mode" [pressed,disabled]',
     ],
-    "Table": ["expect count cell >= 10"],
+    "Table": [
+        'expect count cell >= 10',
+        *resized("table"),
+    ],
     "Tabs": [
         "scroll @700,600 6",
         'click tab "Tab 1"',
@@ -244,10 +451,28 @@ SPEC: dict[str, list[str]] = {
         'click tab "Tab 0"',
         'expect tab "Tab 0" [selected]',
     ],
-    "Tag": ['expect button "Size: Medium"', "screenshot tag"],
-    "Textarea": ['expect button "Insert command"', 'expect button "Attach image"'],
-    "Theme Colors": ['expect button "Set Theme"', 'expect button "Toggle Primary submenu"'],
-    "TimeField": ['expect button "Size: Medium"', "screenshot time-field"],
+    "Tag": [
+        *resized("tag"),
+    ],
+    "Textarea": [
+        # The story settles its layout over the first frames after it opens.
+        'wait 800',
+        'click checkbox "Readonly"',
+        'expect checkbox "Readonly" [checked]',
+        'expect button "Restore draft" [disabled]',
+        'click checkbox "Readonly"',
+        'expect checkbox "Readonly" [!checked]',
+        'expect button "Restore draft" [!disabled]',
+        'expect button "Insert command"',
+    ],
+    "Theme Colors": [
+        'fill textbox "Search..." = Danger',
+        'expect button "Toggle Danger submenu"',
+        'expect gone button "Toggle Primary submenu"',
+    ],
+    "TimeField": [
+        *resized("time-field"),
+    ],
     "Timeline": [
         'expect list "Deployment"',
         'expect count listitem in list "Deployment" = 4',
@@ -257,15 +482,33 @@ SPEC: dict[str, list[str]] = {
         'click button "Restart"',
         'expect button "Next Step"',
     ],
-    "Toggle": ['expect button "Size: Medium"', "screenshot toggle"],
+    "Toggle": [
+        'click button "Favorite"',
+        'expect button "Favorite" [pressed]',
+        'click button "Favorite"',
+        'expect button "Favorite" [!pressed]',
+        'click button "Bold"',
+        'expect button "Bold" [pressed]',
+    ],
     "Toolbar": ['expect group "Formatting"', 'fill textbox "Search" = query', 'expect button "Refresh"'],
     "Tooltip": [
         'expect checkbox "Remember me" [checked]',
         'expect radio "Radio with tooltip" [checked]',
-        'hover button "Toggle bold"',
+        *visual("tooltip", ['hover button "Bold"', "wait 600"]),
         'expect button "Toggle favorite"',
     ],
-    "Tree": ['expect button "Select Item"'],
+    "Tree": [
+        'click treeitem "docs"',
+        'expect treeitem "docs" [selected,expanded]',
+        'expect label "Selected: ./docs"',
+        "press ArrowLeft",
+        'expect treeitem "docs" [collapsed]',
+        "press ArrowRight",
+        'expect treeitem "docs" [expanded]',
+        "press ArrowLeft",
+        'click button "Select Item"',
+        'expect label ~"Selected: ./"',
+    ],
     "VirtualList": ['click button "Bottom"', 'expect button "Top"'],
 }
 
@@ -306,15 +549,21 @@ def render(part: int, titles: list[str]) -> str:
     lines += [f'  - "crates/component/src/{module}"' for module in COVERS[part]]
     lines += [
         "display:",
-        "  width: 1440",
-        "  height: 900",
+        "  width: 1920",
+        "  height: 2600",
         "launch:",
         '  command: ["${repo}/target/release/gpui-component-story"]',
         "  env:",
         '    XDG_DATA_HOME: "${work}/data"',
+        '    GPUI_STORY_WINDOW_SIZE: "1600x2200"',
         "steps:",
     ]
     for step in steps:
+        if isinstance(step, dict):
+            ((key, fields),) = step.items()
+            lines.append(f"  - {key}:")
+            lines += [f"      {name}: {value}" for name, value in fields.items()]
+            continue
         quoted = ": " in step or " #" in step
         lines.append(f"  - '{step}'" if quoted else f"  - {step}")
     return "\n".join(lines) + "\n"

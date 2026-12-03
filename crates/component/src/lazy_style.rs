@@ -18,6 +18,10 @@ pub(crate) struct LazyStyle(Option<Box<StyleRefinement>>);
 
 impl LazyStyle {
     /// Takes the refinement out, empty when it was never written.
+    #[cfg(any(
+        test,
+        all(feature = "full", any(feature = "inspector", debug_assertions))
+    ))]
     pub(crate) fn into_inner(self) -> StyleRefinement {
         self.0.map(|style| *style).unwrap_or_default()
     }

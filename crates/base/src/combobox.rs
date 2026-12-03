@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, FocusHandle, IntoElement, KeyBinding, ParentElement, RenderOnce,
-    StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
+    SharedString, StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
 };
 
 use crate::{
@@ -50,6 +50,7 @@ pub struct Combobox {
     on_open_change: Option<OpenChangeHandler>,
     on_confirm: Option<ActionHandler>,
     on_dismiss: Option<ActionHandler>,
+    accessibility_label: Option<SharedString>,
 }
 
 impl Combobox {
@@ -65,6 +66,7 @@ impl Combobox {
             on_open_change: None,
             on_confirm: None,
             on_dismiss: None,
+            accessibility_label: None,
         }
     }
 
@@ -113,6 +115,14 @@ impl Combobox {
     }
 }
 
+impl Combobox {
+    /// Names the combobox for assistive technology.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+}
+
 impl Styled for Combobox {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
@@ -128,6 +138,9 @@ impl ParentElement for Combobox {
 impl RenderOnce for Combobox {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         Select::new(self.id)
+            .when_some(self.accessibility_label, |this, label| {
+                this.accessibility_label(label)
+            })
             .open(self.open)
             .disabled(self.disabled)
             .key_context(CONTEXT)

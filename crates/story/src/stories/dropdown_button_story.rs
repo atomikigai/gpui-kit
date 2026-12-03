@@ -131,7 +131,13 @@ impl Render for DropdownButtonStory {
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
                     .child("Last action:")
-                    .child(self.last_action.clone()),
+                    .child(
+                        div()
+                            .id("last-action")
+                            .role(Role::Status)
+                            .aria_label(self.last_action.clone())
+                            .child(self.last_action.clone()),
+                    ),
             )
             .child(
                 section("Basic split").child(

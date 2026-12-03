@@ -235,6 +235,7 @@ impl EditorDiffStory {
 
     fn render_pane(
         &self,
+        name: &'static str,
         label: &'static str,
         state: &Entity<EditorState>,
         cx: &App,
@@ -256,6 +257,7 @@ impl EditorDiffStory {
             .child(
                 div().flex_1().min_h_0().child(
                     Editor::new(state)
+                        .aria_label(name)
                         .readonly(true)
                         .bordered(false)
                         .size_full(),
@@ -278,9 +280,19 @@ impl Render for EditorDiffStory {
                     .w_full()
                     .border_1()
                     .border_color(cx.theme().border)
-                    .child(self.render_pane("Original · editor_preview.rs", &self.original, cx))
+                    .child(self.render_pane(
+                        "Original",
+                        "Original · editor_preview.rs",
+                        &self.original,
+                        cx,
+                    ))
                     .child(div().w_px().h_full().bg(cx.theme().border))
-                    .child(self.render_pane("Modified · editor_preview.rs", &self.modified, cx)),
+                    .child(self.render_pane(
+                        "Modified",
+                        "Modified · editor_preview.rs",
+                        &self.modified,
+                        cx,
+                    )),
             )
     }
 }

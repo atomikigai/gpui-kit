@@ -111,7 +111,11 @@ impl Render for ColorPickerStory {
                                                     ),
                                             ),
                                     )
-                                    .child(ColorPicker::new(&self.color).with_size(self.size)),
+                                    .child(
+                                        ColorPicker::new(&self.color)
+                                            .accessibility_label("Brand color")
+                                            .with_size(self.size),
+                                    ),
                             )
                             .when_some(self.selected_color, |this, color| {
                                 this.child(

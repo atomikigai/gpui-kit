@@ -98,6 +98,7 @@ impl RenderOnce for BreadcrumbItem {
             } else {
                 Role::ListItem
             })
+            .aria_label(self.label.clone())
             .child(self.label)
             .text_color(cx.theme().muted_foreground)
             .when(self.is_last, |this| this.text_color(cx.theme().foreground))

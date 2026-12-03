@@ -39,8 +39,6 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.21.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24f5baf62e34a4a6c30e3d697e4782f821a7337049c44c3b40576a27dfbb580d"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_consumer 0.39.2",
@@ -3826,7 +3824,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -3876,7 +3874,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base-examples"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "gpui-base",
  "gpui-fast",
@@ -3890,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base-examples-wasm"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
@@ -3909,7 +3907,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -4001,7 +3999,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-macros"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
@@ -4011,7 +4009,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-story"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4042,7 +4040,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-story-web"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
@@ -4390,7 +4388,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-fps"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "core-graphics 0.24.0",
  "gpui-fast",
@@ -4407,7 +4405,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -4428,7 +4426,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-assets"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "gpui-fast",
@@ -4444,7 +4442,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-html"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "cosmic-text",
  "data-url",
@@ -5136,7 +5134,7 @@ checksum = "59b763457f77f231e128f9cd5d29b34a41905f13b6ea8293e4763b479f5b156c"
 
 [[package]]
 name = "gpui-shell"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -5178,7 +5176,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-webview"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "anyhow",
  "gdkx11",

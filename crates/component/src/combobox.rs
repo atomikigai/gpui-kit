@@ -78,6 +78,7 @@ struct ComboboxOptions {
     cleanable: bool,
     placeholder: Option<SharedString>,
     search_placeholder: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
     highlight_matches: bool,
     menu_width: Length,
     menu_max_h: Length,
@@ -96,6 +97,7 @@ impl Default for ComboboxOptions {
             cleanable: false,
             placeholder: None,
             search_placeholder: None,
+            accessibility_label: None,
             highlight_matches: false,
             menu_width: Length::Auto,
             menu_max_h: rems(20.).into(),
@@ -828,6 +830,13 @@ where
         self
     }
 
+    /// Names the combobox for assistive technology, the placeholder by
+    /// default.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.options.accessibility_label = Some(label.into());
+        self
+    }
+
     /// Override the trigger chevron icon.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.options.trigger_icon = Some(icon.into());
@@ -954,6 +963,10 @@ where
         let footer = self.footer;
         let empty = self.empty;
         let opts = self.options;
+        let accessibility_label = opts
+            .accessibility_label
+            .clone()
+            .or_else(|| opts.placeholder.clone());
 
         self.state.update(cx, |this, _| {
             this.state.style = opts.style;
@@ -983,6 +996,9 @@ where
         let confirm_state = self.state.clone();
 
         BaseCombobox::new(self.id)
+            .when_some(accessibility_label, |this, label| {
+                this.accessibility_label(label)
+            })
             .open(is_open)
             .disabled(disabled)
             .focus_handle(&focus_handle)

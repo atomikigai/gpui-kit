@@ -1,0 +1,19 @@
+diff -ru atspi_orig/src/node.rs b/src/node.rs
+--- atspi_orig/src/node.rs	2026-12-02 21:10:32.797875603 -0500
++++ b/src/node.rs	2026-12-02 21:10:32.814520934 -0500
+@@ -342,6 +342,15 @@
+         if state.is_modal() {
+             atspi_state.insert(State::Modal);
+         }
++        // Disclosure state of comboboxes, menus, tree items and accordions.
++        if let Some(expanded) = state.data().is_expanded() {
++            atspi_state.insert(State::Expandable);
++            atspi_state.insert(if expanded {
++                State::Expanded
++            } else {
++                State::Collapsed
++            });
++        }
+         if let Some(selected) = state.is_selected() {
+             if !state.is_disabled() {
+                 atspi_state.insert(State::Selectable);

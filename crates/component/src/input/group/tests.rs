@@ -363,7 +363,7 @@ mod interaction {
         click(&mut cx, "start");
         cx.simulate_input("Ada 中文");
         probe.update(&mut cx, |probe, cx| {
-            probe.control_style = StyleRefinement::default().px(px(24.)).py_0().text_lg();
+            probe.control_style = StyleRefinement::default().px(px(24.)).py_0().text_lg().into();
             cx.notify();
         });
         draw(&mut cx);

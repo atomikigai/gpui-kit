@@ -327,7 +327,11 @@ impl Render for SliderStory {
                                             .child(format!("{}", self.slider1_value)),
                                     ),
                             )
-                            .child(Slider::new(&self.slider1).disabled(self.disabled)),
+                            .child(
+                                Slider::new(&self.slider1)
+                                    .accessibility_label("Volume")
+                                    .disabled(self.disabled),
+                            ),
                     ),
             )
             .child(

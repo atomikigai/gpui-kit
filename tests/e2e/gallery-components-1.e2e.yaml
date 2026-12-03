@@ -24,12 +24,13 @@ covers:
   - "crates/component/src/command/**"
   - "crates/component/src/description_list.rs"
 display:
-  width: 1440
-  height: 900
+  width: 1920
+  height: 2600
 launch:
   command: ["${repo}/target/release/gpui-component-story"]
   env:
     XDG_DATA_HOME: "${work}/data"
+    GPUI_STORY_WINDOW_SIZE: "1600x2200"
 steps:
   - expect treeitem "Introduction" [selected]
   - fill textbox "Search…" = Accordion
@@ -39,8 +40,24 @@ steps:
   - expect button "Disabled item" [disabled]
   - fill textbox "Search…" = Alert
   - expect treeitem "Alert" [selected]
+  - expect notification "Workspace settings saved"
+  - expect count notification >= 4
+  - screenshot alert-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot alert-size-after
+  - expect_visual:
+      before: alert-size-before
+      after: alert-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot alert
   - fill textbox "Search…" = AlertDialog
   - expect treeitem "AlertDialog" [selected]
   - click button "Delete File"
@@ -51,22 +68,75 @@ steps:
   - fill textbox "Search…" = Attachment
   - expect treeitem "Attachment" [selected]
   - expect button "Open"
-  - expect link "Retry"
+  - screenshot attachment-before
+  - click link "Retry"
+  - wait 400
+  - screenshot attachment-after
+  - expect_visual:
+      before: attachment-before
+      after: attachment-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = Avatar
   - expect treeitem "Avatar" [selected]
+  - screenshot avatar-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot avatar-size-after
+  - expect_visual:
+      before: avatar-size-before
+      after: avatar-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot avatar
   - fill textbox "Search…" = Badge
   - expect treeitem "Badge" [selected]
+  - screenshot badge-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot badge-size-after
+  - expect_visual:
+      before: badge-size-before
+      after: badge-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot badge
   - fill textbox "Search…" = Breadcrumb
   - expect treeitem "Breadcrumb" [selected]
-  - expect count link >= 3
+  - expect listitem "Home"
+  - expect link "Projects"
+  - screenshot breadcrumb-before
+  - click link "Projects"
+  - wait 400
+  - screenshot breadcrumb-after
+  - expect_visual:
+      before: breadcrumb-before
+      after: breadcrumb-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = Bubble
   - expect treeitem "Bubble" [selected]
   - expect button "Open report"
-  - expect button "Show error details"
+  - click button "Show more"
+  - expect button "Show less"
+  - click button "Show less"
+  - expect button "Show more"
   - fill textbox "Search…" = Button
   - expect treeitem "Button" [selected]
   - expect button "Primary"
@@ -86,7 +156,18 @@ steps:
   - expect treeitem "Carousel" [selected]
   - expect count landmark "Carousel" >= 2
   - expect count group "Slide 1 of 3" >= 1
-  - expect count button "Next slide" >= 1
+  - screenshot carousel-before
+  - click button "Go to slide 2"
+  - wait 400
+  - screenshot carousel-after
+  - expect_visual:
+      before: carousel-before
+      after: carousel-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - click button "Go to slide 1"
   - fill textbox "Search…" = Chart
   - expect treeitem "Chart" [selected]
   - click button "Replay"
@@ -103,29 +184,107 @@ steps:
   - expect button "Copy"
   - fill textbox "Search…" = Collapsible
   - expect treeitem "Collapsible" [selected]
-  - expect button "Billing"
   - expect checkbox "Push notifications" [checked]
+  - screenshot collapsible-before
+  - click button "Billing"
+  - wait 400
+  - screenshot collapsible-after
+  - expect_visual:
+      before: collapsible-before
+      after: collapsible-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = ColorPicker
   - expect treeitem "ColorPicker" [selected]
+  - click button "Brand color"
+  - wait 300
+  - press Escape
+  - screenshot color-picker-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot color-picker-size-after
+  - expect_visual:
+      before: color-picker-size-before
+      after: color-picker-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
   - 'expect button "Size: Medium"'
-  - screenshot color-picker
   - fill textbox "Search…" = Combobox
   - expect treeitem "Combobox" [selected]
+  - click combobox "Select industry category"
+  - expect combobox "Select industry category" [expanded]
+  - press Escape
+  - expect combobox "Select industry category" [!expanded]
   - expect count combobox >= 5
   - fill textbox "Search…" = Command
   - expect treeitem "Command" [selected]
   - expect count textbox "Type a command or search..." >= 2
-  - expect listitem "Profile"
   - expect listitem "Calculator" [disabled]
+  - click listitem "Search Emoji"
+  - expect listitem "Search Emoji" [selected]
+  - expect listitem "Calendar" [!selected]
   - fill textbox "Search…" = DataTable
   - expect treeitem "DataTable" [selected]
   - 'expect button "Rows: 5000"'
   - expect columnheader "Symbol"
+  - screenshot data-table-sort-before
+  - click button "Sort by Symbol"
+  - wait 400
+  - screenshot data-table-sort-after
+  - expect_visual:
+      before: data-table-sort-before
+      after: data-table-sort-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
   - fill textbox "Search…" = DatePicker
   - expect treeitem "DatePicker" [selected]
-  - expect count combobox >= 1
+  - click combobox "Select birthday"
+  - expect combobox "Select birthday" [expanded]
+  - expect count button "Previous month" >= 1
+  - press Escape
+  - expect gone button "Previous month"
+  - screenshot date-picker-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot date-picker-size-after
+  - expect_visual:
+      before: date-picker-size-before
+      after: date-picker-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - fill textbox "Search…" = DescriptionList
   - expect treeitem "DescriptionList" [selected]
-  - expect button "Options"
-  - screenshot description-list
+  - screenshot description-list-size-before
+  - 'click button "Size: Medium"'
+  - click menuitem "Large"
+  - 'expect button "Size: Large"'
+  - wait 400
+  - screenshot description-list-size-after
+  - expect_visual:
+      before: description-list-size-before
+      after: description-list-size-after
+      region: [440, 360, 1290, 1980]
+      expect: changed
+      threshold_percent: 0.01
+      channel_tolerance: 4
+  - 'click button "Size: Large"'
+  - click menuitem "Medium"
+  - 'expect button "Size: Medium"'
   - expect treeitem "DescriptionList"

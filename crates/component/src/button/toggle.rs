@@ -44,6 +44,9 @@ pub struct Toggle {
     children: SmallVec<[AnyElement; 1]>,
     on_click: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
     tooltip: ComponentTooltip,
+    /// The announced name: an explicit label, or the text label.
+    accessibility_label: Option<SharedString>,
+    text_label: Option<SharedString>,
 }
 
 impl Toggle {
@@ -66,6 +69,8 @@ impl Toggle {
             children: smallvec![],
             on_click: None,
             tooltip: ComponentTooltip::default(),
+            accessibility_label: None,
+            text_label: None,
         }
     }
 
@@ -86,7 +91,17 @@ impl Toggle {
     /// Add a label to the toggle.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         let label: SharedString = label.into();
+        self.text_label.get_or_insert_with(|| label.clone());
         self.children.push(label.into_any_element());
+        self
+    }
+
+    /// Set the name announced to assistive technology.
+    ///
+    /// Defaults to the text label, then the tooltip. An icon-only toggle needs
+    /// one of the three to be reachable by name.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -167,13 +182,21 @@ impl RenderOnce for Toggle {
         let (border_corners, border_edges) =
             super::logical_corners_edges(self.border_corners, self.border_edges, cx);
 
+        let tooltip_text = self.tooltip.text.as_ref().map(|(text, _)| text.clone());
+        let named = self.accessibility_label.or(self.text_label);
+        // A tooltip names an icon-only toggle; next to a name it describes it, as on `Button`.
+        let (name, description) = match named {
+            Some(name) => (Some(name), tooltip_text),
+            None => (tooltip_text, None),
+        };
+
         BaseToggle::new(self.id)
             .pressed(checked)
             .disabled(disabled)
-            .when_some(
-                self.tooltip.text.as_ref().map(|(text, _)| text.clone()),
-                |this, label| this.accessibility_label(label),
-            )
+            .when_some(name, |this, label| this.accessibility_label(label))
+            .when_some(description, |this, description| {
+                this.aria_description(description)
+            })
             .when_some(self.on_click, |this, on_click| {
                 this.on_change(move |next, _, window, cx| on_click(&next, window, cx))
             })

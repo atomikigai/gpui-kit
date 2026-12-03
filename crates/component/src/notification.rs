@@ -436,6 +436,10 @@ impl Render for Notification {
             .px_4()
             .gap_3()
             .refine_style(&self.style)
+            .when_some(
+                self.title.clone().or_else(|| self.message.clone()),
+                |this, name| this.aria_label(name),
+            )
             .when_some(icon, |this, icon| {
                 this.child(
                     div()

@@ -55,13 +55,13 @@ fi
 export CARGO_TARGET_DIR="$out/target"
 (cd "$app" && cargo build -q "${cargo_args[@]}" >&2)
 (cd "$app" && cargo tree -e normal --prefix none --format '{p}' 2>/dev/null | sed 's/ (\*)$//' | sort -u) >"$out/tree"
-for crate in gpui-pre gpui-pre-platform gpui-pre-linux gpui-pre-wgpu accesskit_unix; do
-  line="$(grep -E "^$crate v" "$out/tree" | grep -v ' v0\.22\.' || true)"
+for crate in gpui-pre gpui-pre-platform gpui-pre-linux gpui-pre-wgpu accesskit_unix accesskit_atspi_common; do
+  line="$(grep -E "^$crate v" "$out/tree" | grep -v -E ' v0\.(19|22)\.' || true)"
   if [[ "$line" != *"file://$repo"* ]] || [[ "$(wc -l <<<"$line")" != 1 ]]; then
     echo "$crate does not resolve from the fork alone:" >&2
     echo "${line:-  (missing)}" >&2
     exit 1
   fi
 done
-echo "fork-check: gpui-pre, platform, linux, wgpu and accesskit_unix resolve from the fork at ${rev:0:12}" >&2
+echo "fork-check: gpui-pre, platform, linux, wgpu, accesskit_unix and accesskit_atspi_common resolve from the fork at ${rev:0:12}" >&2
 echo "$out/target/$profile/fork-starter"

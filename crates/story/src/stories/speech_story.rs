@@ -149,10 +149,11 @@ struct Dictation {
 impl Dictation {
     fn new(
         speech: Entity<SpeechState>,
+        placeholder: &'static str,
         window: &mut Window,
         cx: &mut Context<SpeechStory>,
     ) -> (Self, Subscription) {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Type or dictate"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         let subscription = cx.subscribe_in(&speech, window, {
             let input = input.clone();
             move |_, _, event, window, cx| match event {
@@ -238,8 +239,13 @@ impl SpeechStory {
         });
         let system = cx.new(SpeechState::new);
 
-        let (custom, custom_subscription) = Dictation::new(custom, window, cx);
-        let (system, system_subscription) = Dictation::new(system, window, cx);
+        let (custom, custom_subscription) = Dictation::new(custom, "Type or dictate", window, cx);
+        let (system, system_subscription) = Dictation::new(
+            system,
+            "Type or dictate with the system recognizer",
+            window,
+            cx,
+        );
 
         Self {
             focus_handle: cx.focus_handle(),

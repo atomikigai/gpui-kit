@@ -461,4 +461,6 @@ v_flex()
 3. **Provide visual feedback**: The checked state should be clearly distinguishable
 4. **Consider context**: Use toggles for options that feel like "selections" rather than "settings"
 5. **Maintain state consistency**: Ensure toggle state reflects the actual application state
-6. **Accessible labels**: Provide tooltips or ARIA labels for icon-only toggles
+6. **Accessible labels**: A toggle is named by its text label, then its tooltip. Name an
+   icon-only toggle with `.accessibility_label("Favorite")` or a tooltip; next to a text
+   label, the tooltip becomes its description

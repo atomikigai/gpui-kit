@@ -8,4 +8,4 @@ publish = false
 
 # The fork's patched GPUI comes with this one line: no [patch] table needed.
 [dependencies]
-gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0", default-features = false, features = ["gpui-pre", "component-core", "x11"] }
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.1", default-features = false, features = ["gpui-pre", "component-core", "x11"] }

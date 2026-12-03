@@ -192,6 +192,7 @@ impl RenderOnce for Alert {
             .flex_row_dir(cx)
             .id(self.id)
             .role(Role::Alert)
+            .when_some(self.title.clone(), |this, title| this.aria_label(title))
             .w_full()
             .text_color(fg)
             .bg(bg)
