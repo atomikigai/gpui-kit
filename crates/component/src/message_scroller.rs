@@ -244,11 +244,11 @@ pub struct MessageScroller {
     id: ElementId,
     state: Entity<MessageScrollerState>,
     renderer: Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static>,
-    style: StyleRefinement,
-    content_style: StyleRefinement,
-    list_style: StyleRefinement,
-    row_style: StyleRefinement,
-    jump_button_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    content_style: crate::lazy_style::LazyStyle,
+    list_style: crate::lazy_style::LazyStyle,
+    row_style: crate::lazy_style::LazyStyle,
+    jump_button_style: crate::lazy_style::LazyStyle,
     jump_button_renderer: Option<Box<dyn FnOnce(Button) -> Button>>,
     jump_button_transition: Duration,
     bottom_fade: Option<Hsla>,
@@ -274,11 +274,11 @@ impl MessageScroller {
             renderer: Box::new(move |index, window, cx| {
                 renderer(index, window, cx).into_any_element()
             }),
-            style: StyleRefinement::default(),
-            content_style: StyleRefinement::default(),
-            list_style: StyleRefinement::default(),
-            row_style: StyleRefinement::default(),
-            jump_button_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            content_style: crate::lazy_style::LazyStyle::default(),
+            list_style: crate::lazy_style::LazyStyle::default(),
+            row_style: crate::lazy_style::LazyStyle::default(),
+            jump_button_style: crate::lazy_style::LazyStyle::default(),
             jump_button_renderer: None,
             jump_button_transition: JUMP_BUTTON_TRANSITION,
             bottom_fade: None,
@@ -308,25 +308,25 @@ impl MessageScroller {
 
     /// Refine the viewport that contains the list and scrollbar.
     pub fn with_content_style(mut self, style: StyleRefinement) -> Self {
-        self.content_style = style;
+        self.content_style = style.into();
         self
     }
 
     /// Refine the GPUI list element used to render rows.
     pub fn with_list_style(mut self, style: StyleRefinement) -> Self {
-        self.list_style = style;
+        self.list_style = style.into();
         self
     }
 
     /// Refine the full-width wrapper around every rendered row.
     pub fn with_row_style(mut self, style: StyleRefinement) -> Self {
-        self.row_style = style;
+        self.row_style = style.into();
         self
     }
 
     /// Refine the built-in jump-to-latest button after its defaults.
     pub fn with_jump_button_style(mut self, style: StyleRefinement) -> Self {
-        self.jump_button_style = style;
+        self.jump_button_style = style.into();
         self
     }
 
@@ -787,7 +787,7 @@ mod tests {
 
     struct PaddedScrollerHarness {
         state: Entity<MessageScrollerState>,
-        list_style: StyleRefinement,
+        list_style: crate::lazy_style::LazyStyle,
     }
 
     impl gpui::Render for PaddedScrollerHarness {
@@ -796,7 +796,7 @@ mod tests {
                 MessageScroller::new("messages", self.state.clone(), |_, _, _| div().h(px(40.)))
                     .scrollbar(false)
                     .jump_button(false)
-                    .with_list_style(self.list_style.clone())
+                    .with_list_style(self.list_style.clone().into_inner())
                     .with_row_style(StyleRefinement::default().pt(px(6.)).pb(px(6.))),
             )
         }
@@ -818,7 +818,10 @@ mod tests {
                       list_style: StyleRefinement| {
             let (_, context) = cx.add_window_view({
                 let state = state.clone();
-                move |_, _| PaddedScrollerHarness { state, list_style }
+                move |_, _| PaddedScrollerHarness {
+                    state,
+                    list_style: list_style.into(),
+                }
             });
             context.run_until_parked();
             context.update(|window, cx| {

@@ -44,28 +44,26 @@ members = [
     "crates/shell",
 ]
 resolver = "2"
+# Vendored GPUI crates are path dependencies, not members: keep their tests,
+# benches and dev-dependencies out of the workspace.
+exclude = ["vendor"]
 
-[patch.crates-io]
-gpui-pre = { path = "vendor/gpui-pre" }
-gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
-gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
-accesskit_unix = { path = "vendor/accesskit_unix" }
+# GPUI Kit's patched GPUI lives in `vendor/`, linked by `path` so applications
+# that depend on this repository by git or path build it with no `[patch]`
+# table of their own. `script/vendor-gpui --check` keeps the family linked.
 
 [workspace.package]
-publish = false
 edition = "2024"
 
 [workspace.dependencies]
-gpui-kit = { path = "crates/kit", version = "0.12.0" }
-gpui-kit-html = { path = "crates/html", version = "0.12.0" }
-gpui-component = { path = "crates/component", version = "0.12.0", default-features = false }
-gpui-base = { path = "crates/base", version = "0.12.0", default-features = false }
-gpui-component-macros = { path = "crates/component-macros", version = "0.12.0" }
-gpui-kit-assets = { path = "crates/assets", version = "0.12.0", default-features = false }
-gpui-fps = { path = "crates/fps", version = "0.12.0", default-features = false }
-gpui-shell = { path = "crates/shell", version = "0.12.0", default-features = false }
-gpui-webview = { path = "crates/webview", version = "0.12.0", default-features = false }
-story = { path = "crates/story" }
+gpui-kit = { path = "crates/kit", version = "0.13.0" }
+gpui-kit-html = { path = "crates/html", version = "0.13.0" }
+gpui-component = { path = "crates/component", version = "0.13.0", default-features = false }
+gpui-base = { path = "crates/base", version = "0.13.0", default-features = false }
+gpui-component-macros = { path = "crates/component-macros", version = "0.13.0" }
+gpui-kit-assets = { path = "crates/assets", version = "0.13.0", default-features = false }
+gpui-fps = { path = "crates/fps", version = "0.13.0", default-features = false }
+gpui-webview = { path = "crates/webview", version = "0.13.0", default-features = false }
 
 # GPUI comes from the `gpui-pre-*` snapshots of Zed's crates, and any snapshot
 # may change GPUI's API. These requirements are what the published gpui-kit
@@ -74,9 +72,9 @@ story = { path = "crates/story" }
 # onto a newer snapshot that gpui-component did not compile with (#3156). Bump
 # every snapshot crate together with its Cargo.lock entry; `script/check-gpui-pin.ts`
 # fails CI when a pin is not exact.
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", default-features = false, features = ["font-kit", "wayland", "runtime_shaders"] }
-gpui_web = { package = "gpui-pre-web", version = "=0.3.15", default-features = false }
+gpui = { package = "gpui-pre", version = "=0.3.15", path = "vendor/gpui-pre" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", path = "vendor/gpui-pre-platform", default-features = false, features = ["font-kit", "wayland", "runtime_shaders"] }
+gpui_web = { package = "gpui-pre-web", version = "=0.3.15", path = "vendor/gpui-pre-web", default-features = false }
 # Fast is optional; existing crates select it through their gpui-fast feature.
 # Explicit package fields make Cargo use these dependency keys as Rust crate names;
 # the packages declare the same library names as the pre backend.
@@ -122,9 +120,7 @@ syntect = { version = "5.3.0", default-features = false, features = [
 ] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
 tracing = "0.1.41"
-wasm-bindgen = "0.2.113"
 # Use errno stub for WASM
-errno = { version = "0.3.14", default-features = false }
 
 [workspace.dependencies.windows]
 features = ["Wdk", "Wdk_System", "Wdk_System_SystemServices"]

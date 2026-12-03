@@ -55,7 +55,7 @@ impl Sizable for ButtonIcon {
 pub enum ButtonIconVariant {
     Icon(Icon),
     Spinner(Spinner),
-    Progress(ProgressCircle),
+    Progress(Box<ProgressCircle>),
 }
 
 impl<T> From<T> for ButtonIconVariant
@@ -75,7 +75,7 @@ impl From<Spinner> for ButtonIconVariant {
 
 impl From<ProgressCircle> for ButtonIconVariant {
     fn from(progress: ProgressCircle) -> Self {
-        Self::Progress(progress)
+        Self::Progress(Box::new(progress))
     }
 }
 
@@ -98,7 +98,7 @@ impl Sizable for ButtonIconVariant {
         match self {
             Self::Icon(icon) => Self::Icon(icon.with_size(size)),
             Self::Spinner(spinner) => Self::Spinner(spinner.with_size(size)),
-            Self::Progress(progress) => Self::Progress(progress.with_size(size)),
+            Self::Progress(progress) => Self::Progress(Box::new(progress.with_size(size))),
         }
     }
 }
@@ -108,7 +108,7 @@ impl RenderOnce for ButtonIconVariant {
         match self {
             Self::Icon(icon) => icon.into_any_element(),
             Self::Spinner(spinner) => spinner.into_any_element(),
-            Self::Progress(progress) => progress.into_any_element(),
+            Self::Progress(progress) => (*progress).into_any_element(),
         }
     }
 }
@@ -161,7 +161,7 @@ mod tests {
         assert!(!spinner_variant.is_progress());
 
         // Test Progress variant
-        let progress_variant = ButtonIconVariant::Progress(ProgressCircle::new(75));
+        let progress_variant = ButtonIconVariant::from(ProgressCircle::new(75));
         assert!(!progress_variant.is_spinner());
         assert!(progress_variant.is_progress());
     }

@@ -76,9 +76,9 @@ pub struct DivInspector {
     rust_state: InspectorEditor,
     json_state: InspectorEditor,
     /// Initial style before any edits
-    initial_style: StyleRefinement,
+    initial_style: crate::lazy_style::LazyStyle,
     /// Part of the initial style that could not be converted to Rust code
-    unconvertible_style: StyleRefinement,
+    unconvertible_style: crate::lazy_style::LazyStyle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -167,12 +167,12 @@ impl DivInspector {
         }
 
         let initial_style = state.base_style.as_ref();
-        self.initial_style = initial_style.clone();
+        self.initial_style = initial_style.clone().into();
         self.json_state.editing = false;
         self.update_json_from_style(initial_style, window, cx);
         self.rust_state.editing = false;
         let rust_style = self.update_rust_from_style(initial_style, window, cx);
-        self.unconvertible_style = initial_style.subtract(&rust_style);
+        self.unconvertible_style = initial_style.subtract(&rust_style).into();
         self.inspector_id = Some(inspector_id);
         self.inspector_state = Some(state);
         cx.notify();
@@ -190,8 +190,8 @@ impl DivInspector {
                 self.rust_state.error = None;
                 self.rust_state.editing = false;
                 let rust_style = self.update_rust_from_style(&new_style, window, cx);
-                self.unconvertible_style = new_style.subtract(&rust_style);
-                self.update_element_style(new_style, window, cx);
+                self.unconvertible_style = new_style.subtract(&rust_style).into();
+                self.update_element_style(new_style.into(), window, cx);
             }
             Err(e) => {
                 self.json_state.error = Some(e.to_string().trim_end().to_string().into());
@@ -206,7 +206,8 @@ impl DivInspector {
             return;
         }
 
-        let (new_style, diagnostics) = rust_to_style(self.unconvertible_style.clone(), code);
+        let (new_style, diagnostics) =
+            rust_to_style(self.unconvertible_style.clone().into_inner(), code);
         self.rust_state.state.update(cx, |state, cx| {
             if let Some(set) = state.diagnostics_mut() {
                 set.clear();
@@ -217,12 +218,12 @@ impl DivInspector {
         self.json_state.error = None;
         self.json_state.editing = false;
         self.update_json_from_style(&new_style, window, cx);
-        self.update_element_style(new_style, window, cx);
+        self.update_element_style(new_style.into(), window, cx);
     }
 
     fn update_element_style(
         &self,
-        style: StyleRefinement,
+        style: crate::lazy_style::LazyStyle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -231,7 +232,7 @@ impl DivInspector {
             cx,
             |state, _window| {
                 if let Some(state) = state {
-                    *state.base_style = style;
+                    *state.base_style = style.into_inner();
                 }
             },
         );
@@ -241,11 +242,11 @@ impl DivInspector {
     fn reset_style(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.rust_state.editing = false;
         let rust_style = self.update_rust_from_style(&self.initial_style, window, cx);
-        self.unconvertible_style = self.initial_style.subtract(&rust_style);
+        self.unconvertible_style = self.initial_style.subtract(&rust_style).into();
         self.json_state.editing = false;
         self.update_json_from_style(&self.initial_style, window, cx);
         if let Some(state) = self.inspector_state.as_mut() {
-            *state.base_style = self.initial_style.clone();
+            *state.base_style = self.initial_style.clone().into_inner();
         }
     }
 

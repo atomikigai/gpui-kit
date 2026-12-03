@@ -1055,8 +1055,13 @@ pub(crate) struct Frame {
     pub(crate) element_states: FxHashMap<(GlobalElementId, TypeId), ElementStateBox>,
     accessed_element_states: Vec<(GlobalElementId, TypeId)>,
     pub(crate) mouse_listeners: Vec<Option<AnyMouseListener>>,
-    pub(crate) a11y_action_listeners:
-        Vec<Option<(accesskit::NodeId, accesskit::Action, a11y::A11yActionListener)>>,
+    pub(crate) a11y_action_listeners: Vec<
+        Option<(
+            accesskit::NodeId,
+            accesskit::Action,
+            a11y::A11yActionListener,
+        )>,
+    >,
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
@@ -4279,9 +4284,7 @@ impl Window {
         if !a11y_active_start_of_frame && a11y_active_end_of_frame {
             let handle = self.handle;
             cx.defer(move |cx| {
-                handle
-                    .update(cx, |_, window, _| window.refresh())
-                    .log_err();
+                handle.update(cx, |_, window, _| window.refresh()).log_err();
             });
         }
 
@@ -6806,9 +6809,12 @@ impl Window {
         // Cortana: coalesce rapid plain-typing, key-up and modifier events to the next vsync
         // frame instead of running a synchronous draw on every keystroke when focus and the
         // dispatch tree are still valid.
-        let focus_missing = self
-            .focus
-            .is_some_and(|id| self.rendered_frame.dispatch_tree.focusable_node_id(id).is_none());
+        let focus_missing = self.focus.is_some_and(|id| {
+            self.rendered_frame
+                .dispatch_tree
+                .focusable_node_id(id)
+                .is_none()
+        });
         let needs_sync_draw = self.refreshing
             || focus_missing
             || self.rendered_frame.dispatch_tree.len() == 0

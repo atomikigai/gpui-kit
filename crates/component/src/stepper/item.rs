@@ -15,7 +15,7 @@ use crate::{
 pub struct StepperItem {
     step: usize,
     checked_step: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     icon: Option<Icon>,
     children: Vec<AnyElement>,
     layout: Axis,
@@ -31,7 +31,7 @@ impl StepperItem {
         Self {
             step: 0,
             checked_step: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             icon: None,
             layout: Axis::Horizontal,
             disabled: false,
@@ -176,7 +176,7 @@ struct StepperSeparator {
     checked: bool,
     icon_size: Pixels,
     layout: Axis,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     text_center: bool,
 }
 
@@ -187,7 +187,7 @@ impl StepperSeparator {
             checked: false,
             icon_size: px(24.),
             layout: Axis::Horizontal,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             text_center: false,
         }
     }

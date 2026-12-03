@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Div, InteractiveElement, IntoElement, ParentElement, RenderOnce, StyleRefinement,
-    Styled, div, prelude::FluentBuilder as _,
+    AnyElement, Div, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, div,
+    prelude::FluentBuilder as _,
 };
 
 use gpui_base::LogicalStyledExt as _;
@@ -11,7 +11,7 @@ use crate::{ActiveTheme as _, Collapsible, Selectable, StyledExt, menu::Dropdown
 #[derive(IntoElement)]
 pub struct SidebarHeader {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     selected: bool,
     collapsed: bool,
@@ -22,7 +22,7 @@ impl SidebarHeader {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             selected: false,
             collapsed: false,

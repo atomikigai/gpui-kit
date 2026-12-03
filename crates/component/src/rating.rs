@@ -1,11 +1,11 @@
 use crate::theme::ActiveTheme;
 use crate::{Disableable, Icon, IconName, Sizable, Size, StyledExt, h_flex};
-use gpui_base::LogicalStyledExt as _;
+use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _};
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _,
+    App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    Styled, Toggled, Window, div, prelude::FluentBuilder as _,
 };
 use gpui::{ClickEvent, Hsla, StatefulInteractiveElement};
 
@@ -13,12 +13,13 @@ use gpui::{ClickEvent, Hsla, StatefulInteractiveElement};
 #[derive(IntoElement)]
 pub struct Rating {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     disabled: bool,
     value: usize,
     max: usize,
     color: Option<Hsla>,
+    accessibility_label: Option<SharedString>,
     on_click: Option<Rc<dyn Fn(&usize, &mut Window, &mut App) + 'static>>,
 }
 
@@ -27,14 +28,23 @@ impl Rating {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::Medium,
             disabled: false,
             value: 0,
             max: 5,
             color: None,
+            accessibility_label: None,
             on_click: None,
         }
+    }
+
+    /// Set the accessible name of the rating, `"Rating"` by default.
+    ///
+    /// The rating is announced as a group of radio buttons, one per star.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     /// Set the star size.
@@ -139,6 +149,11 @@ impl RenderOnce for Rating {
         h_flex()
             .flex_row_dir(cx)
             .id(id)
+            .role(Role::RadioGroup)
+            .aria_label(
+                self.accessibility_label
+                    .unwrap_or_else(|| SharedString::new_static("Rating")),
+            )
             .flex_nowrap()
             .refine_style(&self.style)
             .on_hover(window.listener_for(&state, move |state, hovered, _, cx| {
@@ -155,6 +170,20 @@ impl RenderOnce for Rating {
                     this = this.child(
                         div()
                             .id(ix)
+                            .role(Role::RadioButton)
+                            .aria_label(if ix == 1 {
+                                SharedString::new_static("1 star")
+                            } else {
+                                format!("{ix} stars").into()
+                            })
+                            .aria_toggled(if ix == value {
+                                Toggled::True
+                            } else {
+                                Toggled::False
+                            })
+                            .aria_selected(ix == value)
+                            .aria_position_in_set(ix)
+                            .aria_size_of_set(max)
                             .p_0p5()
                             .flex_none()
                             .flex_shrink_0()
@@ -197,7 +226,8 @@ impl RenderOnce for Rating {
                                         }
                                     }
                                 })
-                            }),
+                            })
+                            .a11y_disabled(disabled),
                     );
                 }
 

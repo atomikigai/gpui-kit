@@ -32,7 +32,7 @@ type ContextMenuBuilder =
 pub struct Tree {
     id: ElementId,
     state: Entity<TreeState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     render_item: Rc<RenderItem>,
     context_menu_builder: Option<Rc<ContextMenuBuilder>>,
     scroll_bounce: Option<bool>,
@@ -46,7 +46,7 @@ impl Tree {
         Self {
             id: ElementId::Name(format!("tree-{}", state.entity_id()).into()),
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             render_item: Rc::new(render_item),
             context_menu_builder: None,
             scroll_bounce: None,

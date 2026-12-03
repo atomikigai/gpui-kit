@@ -42,7 +42,7 @@ use crate::{LayoutDirection, StyledExt as _, TestSupportExt as _};
 pub struct Toolbar {
     id: ElementId,
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     disabled: bool,
     axis: Axis,
     children: SmallVec<[AnyElement; 4]>,
@@ -53,7 +53,7 @@ impl Toolbar {
         let id = id.into();
         Self {
             base: div().id(id.clone()).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             disabled: false,
             axis: Axis::Horizontal,
             children: SmallVec::new(),
@@ -222,7 +222,7 @@ impl RenderOnce for Toolbar {
 #[derive(IntoElement)]
 pub struct ToolbarGroup {
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     label: Option<SharedString>,
     children: SmallVec<[AnyElement; 4]>,
 }
@@ -231,7 +231,7 @@ impl ToolbarGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id.into()),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             label: None,
             children: SmallVec::new(),
         }

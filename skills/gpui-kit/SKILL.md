@@ -166,6 +166,9 @@ fetch the component's `.md` doc.
 | `Shimmer`   | `shimmer::{ShimmerText, ShimmerStyle}`    | Stateless. Streaming-text shimmer     |
 | `Marker`    | `marker::{Marker, MarkerVariant}`         | Stateless. Inline status marker       |
 | `Progress`  | `progress::{Progress, ProgressCircle}`    | Stateless.                            |
+| `Meter`     | `meter::{Meter, MeterLevel}`              | Stateless. Level within a range       |
+| `Sparkline` | `sparkline::Sparkline`                    | Stateless. Inline trend of values     |
+| `Timeline`  | `timeline::{Timeline, TimelineItem}`      | Stateless. Events in order            |
 | `Tooltip`   | `tooltip::Tooltip`                        | Via `.tooltip()` on elements          |
 | `HoverCard` | `hover_card::{HoverCard, HoverCardState}` | Stateful.                             |
 | `Clipboard` | `clipboard::Clipboard`                    | Stateless. Copy button                |

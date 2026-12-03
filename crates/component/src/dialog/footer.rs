@@ -23,14 +23,14 @@ use crate::{
 /// ```
 #[derive(IntoElement)]
 pub struct DialogFooter {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
 impl DialogFooter {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }

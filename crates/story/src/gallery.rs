@@ -53,10 +53,11 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> Self {
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search…"));
-        let _subscriptions = vec![cx.subscribe(&search_input, |this, _, e, cx| match e {
+        let _subscriptions = vec![cx.subscribe(&search_input, |this, input, e, cx| match e {
             InputEvent::Change => {
+                let query = input.read(cx).value().to_string();
                 this.active_group_index = Some(0);
-                this.active_index = Some(0);
+                this.active_index = Some(this.match_index(&query, cx));
                 cx.notify()
             }
             _ => {}
@@ -108,6 +109,7 @@ impl Gallery {
                 StoryContainer::panel::<LiveRegionStory>(window, cx),
                 StoryContainer::panel::<MenuStory>(window, cx),
                 StoryContainer::panel::<MarkerStory>(window, cx),
+                StoryContainer::panel::<MeterStory>(window, cx),
                 StoryContainer::panel::<MessageStory>(window, cx),
                 StoryContainer::panel::<MessageScrollerStory>(window, cx),
                 StoryContainer::panel::<NativeMenuStory>(window, cx),
@@ -133,6 +135,7 @@ impl Gallery {
                 StoryContainer::panel::<SkeletonStory>(window, cx),
                 StoryContainer::panel::<SliderStory>(window, cx),
                 StoryContainer::panel::<SpeechStory>(window, cx),
+                StoryContainer::panel::<SparklineStory>(window, cx),
                 StoryContainer::panel::<SpinnerStory>(window, cx),
                 StoryContainer::panel::<StatusBarStory>(window, cx),
                 StoryContainer::panel::<StepperStory>(window, cx),
@@ -143,6 +146,7 @@ impl Gallery {
                 StoryContainer::panel::<TextareaStory>(window, cx),
                 StoryContainer::panel::<ThemeColorsStory>(window, cx),
                 StoryContainer::panel::<TimeFieldStory>(window, cx),
+                StoryContainer::panel::<TimelineStory>(window, cx),
                 StoryContainer::panel::<ToggleStory>(window, cx),
                 StoryContainer::panel::<ToolbarStory>(window, cx),
                 StoryContainer::panel::<TooltipStory>(window, cx),
@@ -170,23 +174,26 @@ impl Gallery {
 
     fn set_active_story(&mut self, name: &str, window: &mut Window, cx: &mut App) {
         let name = name.trim().to_string();
-        let exact_index = self
-            .stories
-            .iter()
-            .flat_map(|(_, stories)| stories)
-            .filter(|story| {
-                story
-                    .read(cx)
-                    .name
-                    .to_lowercase()
-                    .contains(&name.to_lowercase())
-            })
-            .position(|story| story.read(cx).name.eq_ignore_ascii_case(&name));
+        let index = self.match_index(&name, cx);
         self.search_input.update(cx, |this, cx| {
             this.set_value(&name, window, cx);
         });
         self.active_group_index = Some(0);
-        self.active_index = Some(exact_index.unwrap_or(0));
+        self.active_index = Some(index);
+    }
+
+    /// The story to select among those matching `query`: the one named
+    /// exactly `query`, so "Dialog" opens Dialog rather than AlertDialog,
+    /// or else the first match.
+    fn match_index(&self, query: &str, cx: &App) -> usize {
+        let query = query.trim().to_lowercase();
+        self.stories
+            .iter()
+            .flat_map(|(_, stories)| stories)
+            .map(|story| story.read(cx).name.to_lowercase())
+            .filter(|name| name.contains(&query))
+            .position(|name| name == query)
+            .unwrap_or(0)
     }
 
     pub(crate) fn command_entries(&self, cx: &App) -> Vec<CommandEntry> {

@@ -18,7 +18,7 @@ use gpui_base::{
 #[derive(IntoElement)]
 pub struct Accordion {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     multiple: bool,
     size: Size,
     bordered: bool,
@@ -32,7 +32,7 @@ impl Accordion {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             multiple: false,
             size: Size::default(),
             bordered: true,
@@ -162,12 +162,13 @@ impl RenderOnce for Accordion {
 pub struct AccordionItem {
     index: usize,
     last: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     hover_style: Option<StyleRefinement>,
-    title_style: StyleRefinement,
-    content_style: StyleRefinement,
+    title_style: crate::lazy_style::LazyStyle,
+    content_style: crate::lazy_style::LazyStyle,
     icon: Option<Icon>,
     title: AnyElement,
+    accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
     open: bool,
     size: Size,
@@ -181,12 +182,13 @@ impl AccordionItem {
         Self {
             index: 0,
             last: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             hover_style: None,
-            title_style: StyleRefinement::default(),
-            content_style: StyleRefinement::default(),
+            title_style: crate::lazy_style::LazyStyle::default(),
+            content_style: crate::lazy_style::LazyStyle::default(),
             icon: None,
             title: SharedString::default().into_any_element(),
+            accessibility_label: None,
             children: Vec::new(),
             open: false,
             disabled: false,
@@ -207,6 +209,15 @@ impl AccordionItem {
         self
     }
 
+    /// Name the title row for assistive technology, usually the title text.
+    ///
+    /// The title is an arbitrary element, so its text is not announced by
+    /// itself: without a name the toggle reads as an unnamed button.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
         self
@@ -219,7 +230,7 @@ impl AccordionItem {
 
     /// Set extra style for the title row.
     pub fn title_style(mut self, style: StyleRefinement) -> Self {
-        self.title_style = style;
+        self.title_style = style.into();
         self
     }
 
@@ -235,7 +246,7 @@ impl AccordionItem {
 
     /// Set extra style for the content below the title.
     pub fn content_style(mut self, style: StyleRefinement) -> Self {
-        self.content_style = style;
+        self.content_style = style.into();
         self
     }
 
@@ -292,6 +303,9 @@ impl RenderOnce for AccordionItem {
             cx,
         );
         let trigger = AccordionTrigger::new(("trigger", self.index))
+            .when_some(self.accessibility_label, |this, label| {
+                this.aria_label(label)
+            })
             .open(self.open)
             .disabled(self.disabled)
             .h_flex()

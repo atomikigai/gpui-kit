@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Provide the -dev packages a Linux build links against without root.
+#
+# `script/install-linux.sh` installs them system-wide with sudo. When that is
+# not possible, this script downloads the Debian/Ubuntu packages with
+# `apt-get download`, extracts them under target/native-deps and prints the
+# environment for Cargo:
+#
+#     eval "$(script/linux-dev-deps)"
+#     cargo build --release
+#
+# Packages already visible to pkg-config are skipped.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+deps="$root/target/native-deps"
+sysroot="$deps/sysroot"
+pcdir="$sysroot/usr/lib/x86_64-linux-gnu/pkgconfig"
+
+# pkg-config module -> Debian package
+declare -A packages=(
+  [alsa]=libasound2-dev
+  [sysprof-capture-4]=libsysprof-capture-4-dev
+  [sqlite3]=libsqlite3-dev
+  [libpsl]=libpsl-dev
+  [libnghttp2]=libnghttp2-dev
+  [libsoup-3.0]=libsoup-3.0-dev
+  [javascriptcoregtk-4.1]=libjavascriptcoregtk-4.1-dev
+  [webkit2gtk-4.1]=libwebkit2gtk-4.1-dev
+)
+
+for module in "${!packages[@]}"; do
+  if PKG_CONFIG_PATH="$pcdir${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" pkg-config --exists "$module"; then
+    continue
+  fi
+  package="${packages[$module]}"
+  mkdir -p "$deps/$package"
+  (cd "$deps/$package" && apt-get download "$package" >&2)
+  dpkg-deb -x "$(ls "$deps/$package"/*.deb | head -n1)" "$sysroot"
+  # Debian's .pc files point at /usr; link against the extracted copy.
+  sed -i "s|^libdir=.*|libdir=$sysroot/usr/lib/x86_64-linux-gnu|; s|^prefix=.*|prefix=$sysroot/usr|" "$pcdir"/*.pc
+  # The -dev package ships `libfoo.so -> libfoo.so.N.M` relative to /usr/lib;
+  # repoint each dangling link at the runtime library installed on the system.
+  for link in "$sysroot"/usr/lib/x86_64-linux-gnu/*.so; do
+    [ -e "$link" ] || ln -sf "/usr/lib/x86_64-linux-gnu/$(readlink "$link")" "$link"
+  done
+  echo "extracted $package into $sysroot" >&2
+done
+
+echo "export PKG_CONFIG_PATH=\"$pcdir\${PKG_CONFIG_PATH:+:\$PKG_CONFIG_PATH}\""

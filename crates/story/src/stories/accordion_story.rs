@@ -48,39 +48,40 @@ fn settings_item(
         icon_radius,
     } = style;
 
-    item.title(
-        h_flex()
-            .gap_2()
-            .items_center()
-            .child(
-                h_flex()
-                    .flex_none()
-                    .size(px(32.))
-                    .items_center()
-                    .justify_center()
-                    .rounded(icon_radius)
-                    .bg(icon_bg)
-                    .child(Icon::new(icon).small().text_color(muted)),
-            )
-            .child(div().font_semibold().child(title))
-            .children(tag.map(|tag| tag.small())),
-    )
-    .title_style({
-        let mut style = StyleRefinement::default();
-        style.padding.top = Some(px(8.).into());
-        style.padding.bottom = Some(px(8.).into());
-        style
-    })
-    .content_style({
-        let mut style = StyleRefinement::default();
-        style.text.color = Some(muted);
-        // Past the icon square, so the text starts under the title.
-        style.padding.left = Some(px(52.).into());
-        style.padding.top = Some(px(0.).into());
-        style.padding.bottom = Some(px(12.).into());
-        style
-    })
-    .child(body)
+    item.accessibility_label(title)
+        .title(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(
+                    h_flex()
+                        .flex_none()
+                        .size(px(32.))
+                        .items_center()
+                        .justify_center()
+                        .rounded(icon_radius)
+                        .bg(icon_bg)
+                        .child(Icon::new(icon).small().text_color(muted)),
+                )
+                .child(div().font_semibold().child(title))
+                .children(tag.map(|tag| tag.small())),
+        )
+        .title_style({
+            let mut style = StyleRefinement::default();
+            style.padding.top = Some(px(8.).into());
+            style.padding.bottom = Some(px(8.).into());
+            style
+        })
+        .content_style({
+            let mut style = StyleRefinement::default();
+            style.text.color = Some(muted);
+            // Past the icon square, so the text starts under the title.
+            style.padding.left = Some(px(52.).into());
+            style.padding.top = Some(px(0.).into());
+            style.padding.bottom = Some(px(12.).into());
+            style
+        })
+        .child(body)
 }
 
 pub struct AccordionStory {
@@ -202,6 +203,7 @@ impl Render for AccordionStory {
                                     this.open(self.open_ixs.contains(&0))
                                     .when(self.show_icon, |this| this.icon(IconName::Info))
                                     .title("Is it accessible?")
+.accessibility_label("Is it accessible?")
                                     .child(
                                         "Yes. Each item is a button with an aria-expanded state, \
                                     so screen readers announce whether the section is open, \
@@ -212,6 +214,7 @@ impl Render for AccordionStory {
                                     this.open(self.open_ixs.contains(&1))
                                         .when(self.show_icon, |this| this.icon(IconName::Inbox))
                                         .title("Can it hold any content?")
+                                        .accessibility_label("Can it hold any content?")
                                         .child(
                                             v_flex()
                                                 .gap_3()
@@ -237,6 +240,7 @@ impl Render for AccordionStory {
                                     this.open(self.open_ixs.contains(&2))
                                         .when(self.show_icon, |this| this.icon(IconName::Moon))
                                         .title("Is it animated?")
+                                        .accessibility_label("Is it animated?")
                                         .child(
                                             "Yes. Expanding and collapsing animates the height of \
                                     the content, and the chevron rotates to follow. \
@@ -245,6 +249,7 @@ impl Render for AccordionStory {
                                 })
                                 .item(|this| {
                                     this.title("Disabled item")
+                                        .accessibility_label("Disabled item")
                                         .disabled(true)
                                         .child("This item cannot be expanded.")
                                 })

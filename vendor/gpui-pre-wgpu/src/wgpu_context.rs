@@ -451,10 +451,7 @@ impl WgpuContext {
                 Subpixel text antialiasing will be disabled."
             );
         }
-        if adapter
-            .features()
-            .contains(wgpu::Features::PIPELINE_CACHE)
-        {
+        if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
             required_features |= wgpu::Features::PIPELINE_CACHE;
         }
 

@@ -282,7 +282,7 @@ impl<I: Clone + Eq, T> ToastManager<I, T> {
 pub struct ToastStack {
     id: ElementId,
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     state: ToastStackState,
     motion: ToastMotion,
     placement: Anchor,
@@ -297,7 +297,7 @@ impl ToastStack {
         Self {
             base: div().id(id.clone()).test_support(),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             state,
             motion: ToastMotion::sonner(),
             placement: Anchor::TopRight,
@@ -596,7 +596,7 @@ pub enum ToastTransitionStatus {
 #[derive(IntoElement)]
 pub struct Toast {
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     transition_status: ToastTransitionStatus,
     children: Vec<AnyElement>,
 }
@@ -606,7 +606,7 @@ impl Toast {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             transition_status: ToastTransitionStatus::Starting,
             children: Vec::new(),
         }

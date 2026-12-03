@@ -58,12 +58,12 @@ pub struct GridLayout {
     state: Entity<GridLayoutState>,
     accessibility_label: SharedString,
     items: Vec<GridItem>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     row_height: Rems,
     transition: Option<Transition>,
-    dragging_item: StyleRefinement,
-    selected_item: StyleRefinement,
-    focused_item: StyleRefinement,
+    dragging_item: crate::lazy_style::LazyStyle,
+    selected_item: crate::lazy_style::LazyStyle,
+    focused_item: crate::lazy_style::LazyStyle,
     reflow: Option<usize>,
     placeholder: Option<PartRenderer>,
     resize_handle: Option<PartRenderer>,
@@ -76,12 +76,12 @@ impl GridLayout {
             state: state.clone(),
             accessibility_label: "Grid layout".into(),
             items: Vec::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             row_height: rems(2.5),
             transition: None,
-            dragging_item: StyleRefinement::default(),
-            selected_item: StyleRefinement::default(),
-            focused_item: StyleRefinement::default(),
+            dragging_item: crate::lazy_style::LazyStyle::default(),
+            selected_item: crate::lazy_style::LazyStyle::default(),
+            focused_item: crate::lazy_style::LazyStyle::default(),
             reflow: None,
             placeholder: None,
             resize_handle: None,
@@ -122,7 +122,7 @@ impl GridLayout {
 
     /// The style of the item under the pointer, layered over its own.
     pub fn dragging_item(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.dragging_item = build(StateStyle::default()).into_refinement();
+        self.dragging_item = build(StateStyle::default()).into_refinement().into();
         self
     }
 
@@ -130,7 +130,7 @@ impl GridLayout {
     /// pointer or the keyboard selected it. An editor shows which item its
     /// settings apply to with this.
     pub fn selected_item(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.selected_item = build(StateStyle::default()).into_refinement();
+        self.selected_item = build(StateStyle::default()).into_refinement().into();
         self
     }
 
@@ -138,7 +138,7 @@ impl GridLayout {
     /// layered over [`GridLayout::selected_item`]: the focus ring. A pointer
     /// press selects without showing it.
     pub fn focused_item(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.focused_item = build(StateStyle::default()).into_refinement();
+        self.focused_item = build(StateStyle::default()).into_refinement().into();
         self
     }
 
@@ -196,7 +196,7 @@ pub struct GridItem {
     id: SharedString,
     accessibility_label: Option<SharedString>,
     handle_only: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -206,7 +206,7 @@ impl GridItem {
             id: id.into(),
             accessibility_label: None,
             handle_only: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }

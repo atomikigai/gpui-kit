@@ -62,10 +62,10 @@ impl GroupBoxVariant {
 pub struct GroupBox {
     id: Option<ElementId>,
     variant: GroupBoxVariant,
-    style: StyleRefinement,
-    title_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    title_style: crate::lazy_style::LazyStyle,
     title: Option<AnyElement>,
-    content_style: StyleRefinement,
+    content_style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 1]>,
     footer: Option<AnyElement>,
 }
@@ -76,9 +76,9 @@ impl GroupBox {
         Self {
             id: None,
             variant: GroupBoxVariant::default(),
-            style: StyleRefinement::default(),
-            title_style: StyleRefinement::default(),
-            content_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            title_style: crate::lazy_style::LazyStyle::default(),
+            content_style: crate::lazy_style::LazyStyle::default(),
             title: None,
             children: SmallVec::new(),
             footer: None,
@@ -99,13 +99,13 @@ impl GroupBox {
 
     /// Set the style of the title of the group box to override the default style, default is None.
     pub fn title_style(mut self, style: StyleRefinement) -> Self {
-        self.title_style = style;
+        self.title_style = style.into();
         self
     }
 
     /// Set the style of the content of the group box to override the default style, default is None.
     pub fn content_style(mut self, style: StyleRefinement) -> Self {
-        self.content_style = style;
+        self.content_style = style.into();
         self
     }
 

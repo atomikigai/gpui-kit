@@ -1,6 +1,6 @@
 # Cortana's fork of gpui-pre 0.3.15
 
-Es el GPUI de crates.io con los parches del directorio `vendor` de Cortana, centralizados en GPUI Kit. Se enlaza desde `[patch.crates-io]` en el workspace raíz.
+Es el GPUI de crates.io con los parches del directorio `vendor` de Cortana, centralizados en GPUI Kit. Se enlaza por `path` desde el workspace y la familia vendorizada (`script/vendor-gpui`, ver `docs/FORK.md`).
 - **Lo que se quitó:** los ejemplos (5 MB) y sus secciones `[[example]]`.
 - **Lo que cambia en el código:** `src/bounds_tree.rs`, `src/element.rs`, `src/elements/div.rs`, `src/glyph_cache.rs`, `src/gpui.rs`, `src/platform.rs`, `src/scene.rs`, `src/text_system/line.rs`, `src/view.rs`, `src/window.rs` y `src/window/a11y.rs`, con el diff completo en `cortana.patch` (se aplica con `patch -p1`).
 - **Va con** el fork de su renderizador, `vendor/gpui-pre-wgpu`, que implementa la actualización en sitio del atlas y bind groups persistentes.

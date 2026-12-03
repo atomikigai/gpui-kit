@@ -1,6 +1,6 @@
 # Cortana's fork of gpui-pre-linux 0.3.15
 
-Es el backend Linux de GPUI de crates.io, enlazado desde `[patch.crates-io]` en el `Cargo.toml` raíz.
+Es el backend Linux de GPUI de crates.io, enlazado por `path` desde el workspace y la familia vendorizada (`script/vendor-gpui`, ver `docs/FORK.md`).
 - **Lo que cambia en el código:** `src/linux/dispatcher.rs`, con el diff completo en `cortana.patch` (se aplica con `patch -p1`).
 
 ## Parches

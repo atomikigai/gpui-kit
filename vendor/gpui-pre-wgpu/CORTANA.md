@@ -1,6 +1,6 @@
 # Cortana's fork of gpui-pre-wgpu 0.3.15
 
-Es el renderizador wgpu de crates.io, enlazado desde `[patch.crates-io]` en el `Cargo.toml` raíz.
+Es el renderizador wgpu de crates.io, enlazado por `path` desde el workspace y la familia vendorizada (`script/vendor-gpui`, ver `docs/FORK.md`).
 - **Lo que cambia:** `src/wgpu_atlas.rs`, `src/wgpu_context.rs`, `src/wgpu_renderer.rs`, `src/shaders_storage.wgsl` y `Cargo.toml`, con el diff de `src/` en `cortana.patch` (se aplica con `patch -p1`).
 - **Va con** el fork de `vendor/gpui-pre`, que declara `PlatformAtlas::update` y `Window::update_image`.
 
@@ -16,3 +16,6 @@ Es el renderizador wgpu de crates.io, enlazado desde `[patch.crates-io]` en el `
 1. Copia la versión nueva del registro, en el mismo número de versión que `gpui-pre`.
 2. Aplica `cortana.patch`.
 3. Comprueba con `scripts/bench/live-panel.py`, antes y después, que la animación y el scroll del panel no dibujan frames (`--frames`) y que `panel_vs_chrome_differing_pct` sigue en 0.
+
+## Compilación
+- `#![recursion_limit = "256"]` en `src/gpui_wgpu.rs`: el `static HEADLESS: Mutex<Option<(WgpuContext, _)>>` supera el límite de 128 al resolver `Sync` a través de wgpu-core. En nightly es la advertencia de futura incompatibilidad `recursion_depth_exceeding_limit`, que pasará a ser un error duro.

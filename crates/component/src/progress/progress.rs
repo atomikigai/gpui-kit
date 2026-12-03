@@ -14,7 +14,7 @@ use instant::Duration;
 #[derive(IntoElement)]
 pub struct Progress {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     color: Option<Hsla>,
     value: f32,
     accessibility_label: Option<SharedString>,
@@ -30,7 +30,7 @@ impl Progress {
             value: Default::default(),
             color: None,
             accessibility_label: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             loading: false,
         }

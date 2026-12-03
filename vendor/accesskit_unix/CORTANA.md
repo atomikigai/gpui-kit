@@ -1,6 +1,6 @@
 # Cortana's fork of accesskit_unix 0.24.1
 
-Es el `accesskit_unix` de crates.io, enlazado desde `[patch.crates-io]` en el `Cargo.toml` raíz. Lo usa GPUI (`gpui-pre-linux`) para publicar el árbol de accesibilidad de sus ventanas por AT-SPI.
+Es el `accesskit_unix` de crates.io, enlazado por `path` desde el workspace y la familia vendorizada (`script/vendor-gpui`, ver `docs/FORK.md`). Lo usa GPUI (`gpui-pre-linux`) para publicar el árbol de accesibilidad de sus ventanas por AT-SPI.
 
 - **Lo que cambia:** solo `src/context.rs`, con el diff completo en `cortana.patch` (se aplica con `patch -p1`).
 

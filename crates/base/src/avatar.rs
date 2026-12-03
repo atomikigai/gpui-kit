@@ -10,7 +10,7 @@ use crate::StyledExt as _;
 #[derive(IntoElement)]
 pub struct Avatar {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     image: Option<AvatarImage>,
     fallback: Option<AvatarFallback>,
 }
@@ -19,7 +19,7 @@ impl Avatar {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             image: None,
             fallback: None,
         }
@@ -68,14 +68,14 @@ impl RenderOnce for Avatar {
 #[derive(IntoElement)]
 pub struct AvatarImage {
     image: gpui::Img,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 
 impl AvatarImage {
     pub fn new(source: impl Into<ImageSource>) -> Self {
         Self {
             image: img(source),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 }
@@ -102,7 +102,7 @@ impl RenderOnce for AvatarImage {
 #[derive(IntoElement)]
 pub struct AvatarFallback {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 1]>,
 }
 
@@ -110,7 +110,7 @@ impl AvatarFallback {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }

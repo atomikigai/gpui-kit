@@ -227,7 +227,7 @@ struct Annotations {
 #[derive(IntoElement)]
 pub struct Diff {
     state: Entity<DiffState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     line_number: bool,
     syntax_highlight: bool,
     header_visible: bool,
@@ -265,7 +265,7 @@ impl Diff {
     pub fn new(state: &Entity<DiffState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             line_number: true,
             syntax_highlight: true,
             header_visible: true,

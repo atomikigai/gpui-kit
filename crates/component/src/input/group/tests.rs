@@ -99,7 +99,7 @@ mod interaction {
         readonly: bool,
         invalid: bool,
         clicks: usize,
-        control_style: StyleRefinement,
+        control_style: crate::lazy_style::LazyStyle,
         width: gpui::DefiniteLength,
         paste_handler: Option<Rc<dyn Fn(&ClipboardItem, &mut Window, &mut App) -> bool>>,
     }
@@ -184,7 +184,7 @@ mod interaction {
                 readonly: false,
                 invalid: false,
                 clicks: 0,
-                control_style: StyleRefinement::default(),
+                control_style: crate::lazy_style::LazyStyle::default(),
                 width: rems(20.).into(),
                 paste_handler: None,
             });

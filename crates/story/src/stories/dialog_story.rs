@@ -174,6 +174,7 @@ impl DialogStory {
             .child(
                 Dialog::new(cx)
                     .trigger(Button::new("show-dialog").outline().label("Open Dialog"))
+                    .accessibility_label("Basic Dialog")
                     .overlay(dialog_overlay)
                     .keyboard(self.keyboard)
                     .close_button(self.close_button)

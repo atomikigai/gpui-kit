@@ -1,3 +1,4 @@
+use gpui::SharedString;
 use gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, App, Bounds, Context, Div, ElementId,
     FocusHandle, InteractiveElement as _, IntoElement, MouseButton, ParentElement, PathBuilder,
@@ -107,7 +108,7 @@ pub(crate) fn dropdown_popup(
 #[derive(IntoElement)]
 pub struct Popover {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     anchor: Anchor,
     offset: Option<Pixels>,
     boundary: Option<Bounds<Pixels>>,
@@ -129,6 +130,7 @@ pub struct Popover {
     mouse_button: MouseButton,
     appearance: bool,
     overlay_closable: bool,
+    accessibility_label: Option<SharedString>,
     on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
 }
 
@@ -137,7 +139,7 @@ impl Popover {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             anchor: Anchor::TopLeft,
             offset: None,
             boundary: None,
@@ -150,6 +152,7 @@ impl Popover {
             mouse_button: MouseButton::Left,
             appearance: true,
             overlay_closable: true,
+            accessibility_label: None,
             default_open: false,
             open: None,
             on_open_change: None,
@@ -257,6 +260,13 @@ impl Popover {
         self
     }
 
+    /// Names the popover surface for assistive technology, usually the name
+    /// of the control that opens it. It is announced as a non-modal dialog.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
     /// Set the content builder for content of the Popover.
     ///
     /// This callback will called every time on render the popover.
@@ -360,6 +370,9 @@ impl RenderOnce for Popover {
             .mouse_button(self.mouse_button)
             .default_open(self.default_open)
             .overlay_closable(self.overlay_closable)
+            .when_some(self.accessibility_label, |this, label| {
+                this.accessibility_label(label)
+            })
             .content(move |state, window, cx| {
                 v_flex()
                     .id("content")

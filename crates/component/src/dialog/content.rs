@@ -7,14 +7,14 @@ use crate::{ActiveTheme as _, StyledExt as _, v_flex};
 /// Content container for a dialog.
 #[derive(IntoElement)]
 pub struct DialogContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
 impl DialogContent {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }

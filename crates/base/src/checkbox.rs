@@ -49,7 +49,7 @@ impl CheckboxState {
 pub struct Checkbox {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: CheckboxStyles,
     state: CheckboxState,
     disabled: bool,
@@ -69,7 +69,7 @@ impl Checkbox {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: CheckboxStyles::default(),
             state: CheckboxState::Unchecked,
             disabled: false,
@@ -197,9 +197,9 @@ impl Checkbox {
 /// Semantic styles supported by [`Checkbox`].
 #[derive(Default)]
 pub struct CheckboxStyles {
-    checked: StyleRefinement,
-    indeterminate: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    indeterminate: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl CheckboxStyles {
@@ -232,7 +232,7 @@ impl CheckboxStyles {
 #[derive(IntoElement)]
 pub struct CheckboxIndicator {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: CheckboxIndicatorStyles,
     state: CheckboxState,
     disabled: bool,
@@ -242,9 +242,9 @@ pub struct CheckboxIndicator {
 /// Semantic styles supported by [`CheckboxIndicator`].
 #[derive(Default)]
 pub struct CheckboxIndicatorStyles {
-    checked: StyleRefinement,
-    indeterminate: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    indeterminate: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl CheckboxIndicatorStyles {
@@ -271,7 +271,7 @@ impl CheckboxIndicator {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: CheckboxIndicatorStyles::default(),
             state: CheckboxState::Unchecked,
             disabled: false,

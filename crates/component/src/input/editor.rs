@@ -18,7 +18,7 @@ const EDITOR_LINE_HEIGHT: f32 = 1.5;
 pub struct Editor {
     state: Entity<EditorState>,
     gutter_style: GutterStyle,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     height: Option<DefiniteLength>,
     appearance: bool,
@@ -42,7 +42,7 @@ impl Editor {
         Self {
             state: state.clone(),
             gutter_style: GutterStyle::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             height: None,
             appearance: true,

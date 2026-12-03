@@ -140,7 +140,7 @@ impl Default for ShimmerStyle {
 #[derive(IntoElement)]
 pub struct ShimmerText {
     text: SharedString,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     shimmer_style: ShimmerStyle,
     id: Option<ElementId>,
 }
@@ -150,7 +150,7 @@ impl ShimmerText {
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
             text: text.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             shimmer_style: ShimmerStyle::default(),
             id: None,
         }

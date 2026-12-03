@@ -13,7 +13,7 @@ macro_rules! table_part {
         #[derive(IntoElement)]
         pub struct $name {
             base: crate::ObservedElement<Stateful<Div>>,
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             children: Vec<AnyElement>,
         }
 
@@ -22,7 +22,7 @@ macro_rules! table_part {
             pub fn new(id: impl Into<ElementId>) -> Self {
                 Self {
                     base: div().id(id).test_support(),
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     children: Vec::new(),
                 }
             }
@@ -68,7 +68,7 @@ macro_rules! table_part {
 #[derive(IntoElement)]
 pub struct Table {
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     row_count: Option<usize>,
     column_count: Option<usize>,
@@ -80,7 +80,7 @@ impl Table {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             row_count: None,
             column_count: None,
@@ -161,7 +161,7 @@ table_part!(TableBody, Role::RowGroup, "An unstyled table body group.");
 #[derive(IntoElement)]
 pub struct TableRow {
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     row_index: usize,
     children: Vec<AnyElement>,
 }
@@ -171,7 +171,7 @@ impl TableRow {
     pub fn new(id: impl Into<ElementId>, row_index: usize) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             row_index,
             children: Vec::new(),
         }
@@ -219,7 +219,7 @@ macro_rules! table_cell {
         #[derive(IntoElement)]
         pub struct $name {
             base: crate::ObservedElement<Stateful<Div>>,
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             column_index: usize,
             children: Vec<AnyElement>,
         }
@@ -229,7 +229,7 @@ macro_rules! table_cell {
             pub fn new(id: impl Into<ElementId>, column_index: usize) -> Self {
                 Self {
                     base: div().id(id).test_support(),
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     column_index,
                     children: Vec::new(),
                 }
@@ -284,7 +284,7 @@ table_cell!(TableCell, Role::Cell, "An unstyled table data cell.");
 #[derive(IntoElement)]
 pub struct TableCaption {
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -293,7 +293,7 @@ impl TableCaption {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }

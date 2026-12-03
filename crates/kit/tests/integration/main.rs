@@ -39,6 +39,8 @@ mod diff;
 mod disclosure;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod dock;
+#[cfg(feature = "component")]
+mod element_sizes;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod environment;
 #[cfg(feature = "test-support")]
@@ -66,6 +68,8 @@ mod painted_text;
 mod popover_a11y;
 #[cfg(feature = "test-support")]
 mod query_helpers;
+#[cfg(all(feature = "test-support", feature = "component"))]
+mod render_bench;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod root;
 #[cfg(all(feature = "test-support", feature = "component"))]

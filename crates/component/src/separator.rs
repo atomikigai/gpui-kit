@@ -16,7 +16,7 @@ pub enum SeparatorStyle {
 #[derive(IntoElement)]
 pub struct Separator {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     label: Option<SharedString>,
     axis: Axis,
     color: Option<Hsla>,
@@ -31,7 +31,7 @@ impl Separator {
             axis: Axis::Vertical,
             label: None,
             color: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             line_style: SeparatorStyle::Solid,
         }
     }
@@ -43,7 +43,7 @@ impl Separator {
             axis: Axis::Horizontal,
             label: None,
             color: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             line_style: SeparatorStyle::Solid,
         }
     }

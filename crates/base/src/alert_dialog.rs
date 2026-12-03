@@ -16,13 +16,13 @@ macro_rules! alert_part {
     ($name:ident, $id:literal, $occlude:literal) => {
         #[derive(IntoElement)]
         pub struct $name {
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             children: SmallVec<[gpui::AnyElement; 2]>,
         }
         impl $name {
             pub fn new() -> Self {
                 Self {
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     children: SmallVec::new(),
                 }
             }
@@ -101,13 +101,13 @@ macro_rules! alert_close_part {
     ($name:ident, $id:literal) => {
         #[derive(IntoElement)]
         pub struct $name {
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             children: SmallVec<[gpui::AnyElement; 1]>,
         }
         impl $name {
             pub fn new() -> Self {
                 Self {
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     children: SmallVec::new(),
                 }
             }
@@ -146,14 +146,14 @@ alert_close_part!(AlertDialogCancel, "alert-dialog-cancel");
 /// Wrapper that dispatches the alert dialog's confirm action.
 #[derive(IntoElement)]
 pub struct AlertDialogAction {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[gpui::AnyElement; 1]>,
 }
 
 impl AlertDialogAction {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }

@@ -133,7 +133,7 @@ struct Plugin {
 /// The window's content and overlay host, independent of any styled component library.
 pub struct Root {
     view: AnyView,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     plugins: Vec<Plugin>,
     /// Runs Tab and Shift-Tab while nothing in the window is focused. GPUI
     /// dispatches a keystroke from the focused element, or from the window's
@@ -226,7 +226,7 @@ impl Root {
         });
         Self {
             view: view.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             plugins: factories
                 .into_iter()
                 .map(|(_, build)| build(window, cx))

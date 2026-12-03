@@ -12,7 +12,7 @@ use crate::{ActiveTheme as _, AxisExt, Icon, Size, StyleSized, StyledExt as _, T
 pub(super) struct StepperTrigger {
     step: usize,
     checked_step: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     icon: Option<Icon>,
     icon_size: Pixels,
     children: Vec<AnyElement>,
@@ -35,7 +35,7 @@ impl StepperTrigger {
             size: Size::default(),
             children: Vec::new(),
             text_center: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             on_click: Box::new(|_, _, _| {}),
         }
     }

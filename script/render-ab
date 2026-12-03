@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# A/B the headless render benchmark (crates/kit/tests/integration/render_bench.rs)
+# between a git revision and the working tree.
+#
+#     script/render-ab [BASE_REV] [PAIRS] [CORES]
+#     script/render-ab HEAD 12 4,5
+#
+# Both builds run interleaved, one baseline and one candidate per pair, pinned
+# to the same cores, so background load hits both alike. Prints the median
+# frame time of each, the median candidate/baseline ratio and a one-sided sign
+# test. The base worktree and its target directory live in target/render-ab.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+base_rev="${1:-HEAD}"
+pairs="${2:-12}"
+cores="${3:-0,1}"
+out="$root/target/render-ab"
+worktree="$out/base"
+mkdir -p "$out"
+eval "$("$root/script/linux-dev-deps" 2>/dev/null)"
+
+bench_binary() {
+  (cd "$1" && cargo test --release -p gpui-kit --features test-support --test integration --no-run \
+    --message-format json 2>/dev/null) |
+    python3 -c 'import json,sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "integration" and m.get("executable"):
+        print(m["executable"])'
+}
+
+# Baseline: the revision in a worktree, with the benchmark added if it predates it.
+if [[ ! -d "$worktree" ]]; then
+  git -C "$root" worktree add -q --detach "$worktree" "$base_rev"
+fi
+git -C "$worktree" checkout -q --force --detach "$base_rev"
+bench="crates/kit/tests/integration/render_bench.rs"
+main="$worktree/crates/kit/tests/integration/main.rs"
+cp "$root/$bench" "$worktree/$bench"
+grep -q "mod render_bench;" "$main" ||
+  printf '\n#[cfg(all(feature = "test-support", feature = "component"))]\nmod render_bench;\n' >>"$main"
+
+echo "building baseline ($base_rev)…" >&2
+baseline="$(CARGO_TARGET_DIR="$out/target" bench_binary "$worktree" | tail -n1)"
+echo "building candidate (working tree)…" >&2
+candidate="$(bench_binary "$root" | tail -n1)"
+cp "$baseline" "$out/bench-baseline"
+cp "$candidate" "$out/bench-candidate"
+
+run() {
+  RENDER_BENCH_FRAMES=300 taskset -c "$cores" "$out/bench-$1" render_bench --ignored --nocapture 2>/dev/null |
+    sed -n 's/.*PERF_METRIC frame_us=//p'
+}
+: >"$out/pairs.txt"
+for _ in $(seq "$pairs"); do
+  echo "$(run baseline) $(run candidate)" >>"$out/pairs.txt"
+done
+
+python3 - "$out/pairs.txt" <<'EOF'
+import statistics, sys
+from math import comb
+rows = [tuple(map(float, line.split())) for line in open(sys.argv[1]) if line.strip()]
+ratios = [c / b for b, c in rows]
+faster = sum(r < 1 for r in ratios)
+n = len(rows)
+p = sum(comb(n, k) for k in range(faster, n + 1)) / 2**n
+print(f"baseline  median {statistics.median(b for b, _ in rows):8.0f} us/frame")
+print(f"candidate median {statistics.median(c for _, c in rows):8.0f} us/frame")
+print(f"ratio median {statistics.median(ratios):.3f}, candidate faster in {faster}/{n} pairs, sign test p={p:.4f}")
+EOF

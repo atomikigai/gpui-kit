@@ -16,7 +16,7 @@ pub(crate) type CommandSlot = dyn Fn(&CommandState, &mut Window, &mut App) -> An
 /// Presentation of a [`Command`], pushed into its state on every render.
 #[derive(Clone)]
 pub(crate) struct CommandOptions {
-    pub(crate) style: StyleRefinement,
+    pub(crate) style: crate::lazy_style::LazyStyle,
     pub(crate) placeholder: Option<SharedString>,
     pub(crate) empty: Option<Rc<CommandSlot>>,
     pub(crate) max_h: DefiniteLength,
@@ -30,7 +30,7 @@ pub(crate) struct CommandOptions {
 impl Default for CommandOptions {
     fn default() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             placeholder: None,
             empty: None,
             max_h: rems(18.75).into(),

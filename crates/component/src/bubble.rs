@@ -44,7 +44,7 @@ pub enum BubbleReactionSide {
 /// added to that content slot as a convenience.
 #[derive(IntoElement)]
 pub struct Bubble {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     alignment: Option<MessageAlignment>,
     variant: BubbleVariant,
     content: BubbleContent,
@@ -55,7 +55,7 @@ impl Bubble {
     /// Create a filled bubble that can inherit alignment from its parent.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             alignment: None,
             variant: BubbleVariant::Filled,
             content: BubbleContent::new(),
@@ -154,7 +154,7 @@ impl RenderOnce for Bubble {
 /// callers can refine the surface without changing the bubble's row layout.
 #[derive(IntoElement)]
 pub struct BubbleContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     variant: BubbleVariant,
     alignment: Option<MessageAlignment>,
     children: Vec<AnyElement>,
@@ -164,7 +164,7 @@ impl BubbleContent {
     /// Create an empty bubble content surface.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             variant: BubbleVariant::default(),
             alignment: None,
             children: Vec::new(),
@@ -262,7 +262,7 @@ impl RenderOnce for BubbleContent {
 /// A vertical stack of consecutive bubbles from one sender.
 #[derive(IntoElement)]
 pub struct BubbleGroup {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -270,7 +270,7 @@ impl BubbleGroup {
     /// Create an empty bubble group.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -315,7 +315,7 @@ enum BubbleReactionChild {
 /// preserve button semantics and keyboard behavior.
 #[derive(IntoElement)]
 pub struct BubbleReactions {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     side: BubbleReactionSide,
     alignment: MessageAlignment,
     children: Vec<BubbleReactionChild>,
@@ -325,7 +325,7 @@ impl BubbleReactions {
     /// Create a trailing-aligned reaction region on the lower edge.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             side: BubbleReactionSide::Bottom,
             alignment: MessageAlignment::End,
             children: Vec::new(),

@@ -20,7 +20,7 @@ type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
 pub struct Toggle {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: ToggleStyles,
     pressed: bool,
     disabled: bool,
@@ -35,8 +35,8 @@ pub struct Toggle {
 /// Semantic root styles supported by [`Toggle`].
 #[derive(Default)]
 pub struct ToggleStyles {
-    pressed: StyleRefinement,
-    disabled: StyleRefinement,
+    pressed: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl ToggleStyles {
@@ -59,7 +59,7 @@ impl Toggle {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: ToggleStyles::default(),
             pressed: false,
             disabled: false,

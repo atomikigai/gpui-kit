@@ -24,7 +24,7 @@ type OpenHandler = Rc<dyn Fn(&str, &ClickEvent, &mut Window, &mut App)>;
 pub struct Link {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: LinkStyles,
     href: Option<SharedString>,
     disabled: bool,
@@ -39,7 +39,7 @@ pub struct Link {
 /// Semantic root styles supported by [`Link`].
 #[derive(Default)]
 pub struct LinkStyles {
-    disabled: StyleRefinement,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl LinkStyles {
@@ -56,7 +56,7 @@ impl Link {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: LinkStyles::default(),
             href: None,
             disabled: false,

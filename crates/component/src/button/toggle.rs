@@ -34,7 +34,7 @@ pub trait ToggleVariants: Sized {
 #[derive(IntoElement)]
 pub struct Toggle {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     checked: bool,
     size: Size,
     variant: ToggleVariant,
@@ -51,7 +51,7 @@ impl Toggle {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             checked: false,
             size: Size::default(),
             variant: ToggleVariant::default(),
@@ -230,7 +230,7 @@ impl RenderOnce for Toggle {
 #[derive(IntoElement)]
 pub struct ToggleGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     variant: ToggleVariant,
     disabled: bool,
@@ -245,7 +245,7 @@ impl ToggleGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             variant: ToggleVariant::default(),
             disabled: false,

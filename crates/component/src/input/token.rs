@@ -11,7 +11,7 @@ use gpui::{
 pub struct InputToken {
     context: InlineTokenContext,
     icon: Option<Icon>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 impl InputToken {
     pub fn new(context: &InlineTokenContext) -> Self {

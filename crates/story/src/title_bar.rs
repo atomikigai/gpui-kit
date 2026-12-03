@@ -90,6 +90,8 @@ impl Render for AppTitleBar {
                     .child(
                         Button::new("github")
                             .icon(IconName::Github)
+                            .accessibility_label("GitHub repository")
+                            .tooltip("GitHub repository")
                             .small()
                             .ghost()
                             .on_click(|_, _, cx| {
@@ -100,6 +102,8 @@ impl Render for AppTitleBar {
                         div().relative().child(
                             Badge::new().count(notifications_count).max(99).child(
                                 Button::new("bell")
+                                    .accessibility_label("Notifications")
+                                    .tooltip("Notifications")
                                     .small()
                                     .ghost()
                                     .compact()
@@ -222,6 +226,8 @@ impl Render for FontSizeSelector {
                     .small()
                     .ghost()
                     .icon(IconName::Settings2)
+                    .accessibility_label("Settings")
+                    .tooltip("Settings")
                     .dropdown_menu(move |this, window, cx| {
                         this.check_side(Side::Right)
                             .submenu("Font Size", window, cx, move |menu, _, _| {

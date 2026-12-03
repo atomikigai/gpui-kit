@@ -42,9 +42,9 @@ pub struct Settings {
     size: Size,
     sidebar_width: Pixels,
     sidebar_size_range: Range<Pixels>,
-    sidebar_style: StyleRefinement,
+    sidebar_style: crate::lazy_style::LazyStyle,
     default_selected_index: SelectIndex,
-    header_style: StyleRefinement,
+    header_style: crate::lazy_style::LazyStyle,
     state: Option<Entity<SettingsState>>,
 }
 
@@ -59,9 +59,9 @@ impl Settings {
             size: Size::default(),
             sidebar_width: px(250.0),
             sidebar_size_range: px(160.0)..px(360.0),
-            sidebar_style: StyleRefinement::default(),
+            sidebar_style: crate::lazy_style::LazyStyle::default(),
             default_selected_index: SelectIndex::default(),
-            header_style: StyleRefinement::default(),
+            header_style: crate::lazy_style::LazyStyle::default(),
             state: None,
         }
     }
@@ -112,7 +112,7 @@ impl Settings {
 
     /// Set the style refinement for the sidebar.
     pub fn sidebar_style(mut self, style: &StyleRefinement) -> Self {
-        self.sidebar_style = style.clone();
+        self.sidebar_style = style.clone().into();
         self
     }
 
@@ -126,7 +126,7 @@ impl Settings {
 
     /// Set the style refinement for the header.
     pub fn header_style(mut self, style: &StyleRefinement) -> Self {
-        self.header_style = style.clone();
+        self.header_style = style.clone().into();
         self
     }
 

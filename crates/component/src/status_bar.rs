@@ -31,7 +31,7 @@ use gpui_base::LogicalStyledExt as _;
 /// ```
 #[derive(IntoElement)]
 pub struct StatusBar {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     left: SmallVec<[AnyElement; 1]>,
     right: SmallVec<[AnyElement; 1]>,
     children: SmallVec<[AnyElement; 1]>,
@@ -41,7 +41,7 @@ impl StatusBar {
     /// Create a new, empty [`StatusBar`].
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             left: SmallVec::new(),
             right: SmallVec::new(),
             children: SmallVec::new(),

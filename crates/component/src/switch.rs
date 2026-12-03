@@ -4,8 +4,7 @@ use crate::{
 };
 use gpui::{
     App, Background, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement as _,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _,
-    px,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{
     LayoutDirection, LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring,
@@ -16,7 +15,7 @@ use std::{rc::Rc, time::Duration};
 #[derive(IntoElement)]
 pub struct Switch {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     checked: bool,
     disabled: bool,
     label: Option<Text>,
@@ -38,7 +37,7 @@ impl Switch {
         let id: ElementId = id.into();
         Self {
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             checked: false,
             disabled: false,
             label: None,

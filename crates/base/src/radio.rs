@@ -23,7 +23,7 @@ use crate::{
 pub struct Radio {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: RadioStyles,
     checked: bool,
     disabled: bool,
@@ -40,8 +40,8 @@ pub struct Radio {
 /// Semantic root styles supported by [`Radio`].
 #[derive(Default)]
 pub struct RadioStyles {
-    checked: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl RadioStyles {
@@ -64,7 +64,7 @@ impl Radio {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: RadioStyles::default(),
             checked: false,
             disabled: false,

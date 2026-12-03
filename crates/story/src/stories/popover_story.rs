@@ -276,6 +276,7 @@ impl Render for PopoverStory {
                             .p_0()
                             .text_sm()
                             .trigger(Button::new("pop").outline().label("Popup Form"))
+                            .accessibility_label("Popup Form")
                             .track_focus(&form.focus_handle(cx))
                             .open(self.form_popover_open)
                             .on_open_change(cx.listener(move |this, open, _, cx| {

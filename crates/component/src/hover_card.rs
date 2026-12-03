@@ -18,7 +18,7 @@ use crate::{StyledExt as _, popover::Popover};
 #[derive(IntoElement)]
 pub struct HoverCard {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     /// Style for the trigger container, the element laid out in the parent
     /// and measured to anchor the card.
     trigger_style: Option<StyleRefinement>,
@@ -42,7 +42,7 @@ impl HoverCard {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             trigger_style: None,
             anchor: Anchor::TopCenter,
             trigger: None,

@@ -72,6 +72,7 @@ impl Render for RatingStory {
                             .items_center()
                             .child(
                                 Rating::new("rating-1")
+                                    .accessibility_label("Your rating")
                                     .with_size(self.size)
                                     .value(self.value)
                                     .max(5)
@@ -85,6 +86,7 @@ impl Render for RatingStory {
             .child(
                 section("Disabled").w(px(480.)).child(
                     Rating::new("rating-2")
+                        .accessibility_label("Disabled rating")
                         .with_size(self.size)
                         .value(2)
                         .color(cx.theme().green)
@@ -95,6 +97,7 @@ impl Render for RatingStory {
             .child(
                 section("Color").w(px(480.)).child(
                     Rating::new("rating-3")
+                        .accessibility_label("Colored rating")
                         .with_size(self.size)
                         .value(self.value)
                         .color(cx.theme().green)

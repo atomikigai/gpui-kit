@@ -126,7 +126,7 @@ impl InputContextMenuCapabilities {
 #[derive(IntoElement)]
 pub struct InputBase {
     base: crate::ObservedElement<gpui::Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: InputStyles,
     children: Vec<AnyElement>,
     focused: bool,
@@ -138,7 +138,7 @@ impl InputBase {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: InputStyles::default(),
             children: Vec::new(),
             focused: false,
@@ -217,8 +217,8 @@ impl InputBase {
 
 #[derive(Default)]
 pub struct InputStyles {
-    focused: StyleRefinement,
-    disabled: StyleRefinement,
+    focused: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl InputStyles {

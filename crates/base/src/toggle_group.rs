@@ -11,7 +11,7 @@ use crate::StyledExt as _;
 #[derive(IntoElement)]
 pub struct ToggleGroup {
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     axis: Axis,
     children: SmallVec<[AnyElement; 4]>,
 }
@@ -20,7 +20,7 @@ impl ToggleGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id.into()),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             axis: Axis::Horizontal,
             children: SmallVec::new(),
         }

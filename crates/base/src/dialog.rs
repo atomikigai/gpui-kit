@@ -122,7 +122,7 @@ impl Dialog {
 /// Unstyled modal host owning focus, keyboard actions, dismissal, and callback ordering.
 #[derive(IntoElement)]
 pub struct Dialog {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     focus: FocusHandle,
     role: Role,
     accessibility_label: Option<SharedString>,
@@ -193,14 +193,14 @@ macro_rules! dialog_part {
         $(#[$meta])*
         #[derive(IntoElement)]
         pub struct $name {
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             children: SmallVec<[AnyElement; 2]>,
         }
 
         impl $name {
             pub fn new() -> Self {
                 Self {
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     children: SmallVec::new(),
                 }
             }
@@ -255,7 +255,7 @@ dialog_part!(
 #[derive(IntoElement)]
 pub struct DialogTitle {
     base: gpui::Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -263,7 +263,7 @@ impl DialogTitle {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }
@@ -297,7 +297,7 @@ impl RenderOnce for DialogTitle {
 #[derive(IntoElement)]
 pub struct DialogDescription {
     base: gpui::Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -305,7 +305,7 @@ impl DialogDescription {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }
@@ -338,7 +338,7 @@ impl RenderOnce for DialogDescription {
 /// Wrapper that dispatches the dialog cancel action when activated.
 #[derive(IntoElement)]
 pub struct DialogClose {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 1]>,
     trigger: Option<AnyElement>,
     /// The focus node activation dispatches from, filled at render and read
@@ -349,7 +349,7 @@ pub struct DialogClose {
 impl DialogClose {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
             trigger: None,
             anchor: Rc::default(),
@@ -425,7 +425,7 @@ impl RenderOnce for DialogClose {
 impl Dialog {
     pub fn new(cx: &mut App) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             focus: cx.focus_handle(),
             role: Role::Dialog,
             accessibility_label: None,

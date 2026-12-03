@@ -137,7 +137,7 @@ impl SettingFieldType {
 /// A setting field that can get and set a value of type T in the App.
 pub struct SettingField<T> {
     pub(crate) field_type: SettingFieldType,
-    pub(crate) style: StyleRefinement,
+    pub(crate) style: crate::lazy_style::LazyStyle,
     /// Function to get the value for this field.
     pub(crate) value: Rc<dyn Fn(&App) -> T>,
     /// Function to set the value for this field.
@@ -278,7 +278,7 @@ impl<T> SettingField<T> {
     {
         Self {
             field_type,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             value: Rc::new(value),
             set_value: Rc::new(set_value),
             default_value: None,

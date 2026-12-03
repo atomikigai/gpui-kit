@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Generate the per-component E2E cases of the gallery (tests/e2e/gallery-components-*.e2e.yaml).
+
+Every story listed in crates/story/src/gallery.rs gets a block: search for it,
+check that it is selected, then exercise what it demonstrates through the
+accessibility tree. SPEC below holds those steps; the cases are generated from
+it in four parts so `cortana e2e run` drives them in parallel.
+
+    script/gallery-e2e           # write the cases
+    script/gallery-e2e --check   # fail if a story has no steps or a case is stale
+
+Selectors are what `cortana display snapshot` shows for the story.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GALLERY = ROOT / "crates/story/src/gallery.rs"
+STORIES = ROOT / "crates/story/src/stories"
+OUT = ROOT / "tests/e2e"
+PARTS = 4
+
+# Steps run after the story is selected. Close what a step opens (Escape) so
+# the search field stays reachable for the next story.
+SPEC: dict[str, list[str]] = {
+    "Introduction": [],
+    "Accordion": [
+        'click button "Is it accessible?"',
+        'expect button "Is it accessible?"',
+        'expect button "Disabled item" [disabled]',
+    ],
+    "Alert": ['expect button "Size: Medium"', "screenshot alert"],
+    "AlertDialog": [
+        'click button "Delete File"',
+        'expect alertdialog "Delete File"',
+        'expect button "Delete" in alertdialog "Delete File"',
+        "press Escape",
+        'expect gone alertdialog "Delete File"',
+    ],
+    "Attachment": ['expect button "Open"', 'expect link "Retry"'],
+    "Avatar": ['expect button "Size: Medium"', "screenshot avatar"],
+    "Badge": ['expect button "Size: Medium"', "screenshot badge"],
+    "Breadcrumb": ["expect count link >= 3"],
+    "Bubble": ['expect button "Open report"', 'expect button "Show error details"'],
+    "Button": [
+        'expect button "Primary"',
+        'expect button "Danger"',
+        'expect link "Link"',
+        'click button "Options"',
+        "expect menu",
+        "press Escape",
+        "expect gone menu",
+    ],
+    "Calendar": [
+        'expect count button "Previous month" >= 2',
+        'expect count columnheader "Mo" >= 2',
+        # Days are named by their ISO date, YYYY-MM-DD.
+        'expect count button ~"-" >= 28',
+        "screenshot calendar",
+    ],
+    "Carousel": [
+        'expect count landmark "Carousel" >= 2',
+        'expect count group "Slide 1 of 3" >= 1',
+        'expect count button "Next slide" >= 1',
+    ],
+    "Chart": ['click button "Replay"', 'expect button "Replay"'],
+    "Checkbox": [
+        'click checkbox "Product updates"',
+        'expect checkbox "Product updates" [checked]',
+        'expect checkbox "Checked" [checked,disabled]',
+    ],
+    "Clipboard": ['expect textbox = "https://github.com"', 'click button "Copy"', 'expect button "Copy"'],
+    "Collapsible": ['expect button "Billing"', 'expect checkbox "Push notifications" [checked]'],
+    "ColorPicker": ['expect button "Size: Medium"', "screenshot color-picker"],
+    "Combobox": ["expect count combobox >= 5"],
+    "Command": [
+        'expect count textbox "Type a command or search..." >= 2',
+        'expect listitem "Profile"',
+        'expect listitem "Calculator" [disabled]',
+    ],
+    "DataTable": ['expect button "Rows: 5000"', 'expect columnheader "Symbol"'],
+    "DatePicker": ["expect count combobox >= 1"],
+    "DescriptionList": ['expect button "Options"', "screenshot description-list"],
+    "Dialog": [
+        'click button "Open Dialog"',
+        'expect dialog "Basic Dialog"',
+        'fill textbox "Your Name" = Ana',
+        "press Escape",
+        'expect gone dialog "Basic Dialog"',
+    ],
+    "Diff": ['click button "Split"', 'expect document "Diff for 4 files"', 'click button "Unified"'],
+    "Dock": ['expect button "Collapse"'],
+    "DropdownButton": [
+        'expect button "Export"',
+        'expect count button "More options" = 3',
+    ],
+    "Editor Diff": ['expect button "Options"'],
+    "Editor": [
+        'click tab "Decorations"',
+        'expect tab "Decorations" [selected]',
+        'click tab "Code"',
+        'expect tab "Code" [selected]',
+    ],
+    "Empty": ['expect button "Create project"', 'expect textbox "Search projects…" = "Archive"'],
+    "Form": ['expect checkbox "Use this color for future events"', 'expect button "Subscribe our newsletter"'],
+    "GridLayout": [
+        'click button "Horizontal"',
+        'expect button "Horizontal" [pressed]',
+        'click button "Vertical"',
+        'expect button "Vertical" [pressed]',
+    ],
+    "GroupBox": ['click radio "Dark"', 'expect radio "Dark" [checked]', 'click radio "System"'],
+    "HoverCard": ['hover button "Fast Open (200ms)"', 'expect button "Slow Open (1000ms)"'],
+    "Icon": ['expect button "Search"', 'expect button "Actions"'],
+    "Image": ["screenshot image"],
+    "Input": [
+        'fill textbox "Enter text here..." = Hola, ñandú',
+        'expect textbox "Enter text here..." = "Hola, ñandú"',
+        'expect count button "Show password" >= 1',
+    ],
+    "Input Group": ['fill textbox "Search components" = button', 'expect button "Copy URL"'],
+    "Kbd": ["screenshot kbd"],
+    "Label": ['fill textbox "Search labels" = account', 'expect label "Account details"'],
+    "Layout Direction": ['expect tab "الحساب" [selected]', 'expect checkbox "تذكرني"'],
+    "List": ['fill textbox "Search..." = Inc', 'expect label ~"Inc"'],
+    "LiveRegion": ['expect status "Not saved"', 'click button "Save"', 'expect gone status "Not saved"'],
+    "Menu": [
+        'click button "Destructive Actions"',
+        "expect menu",
+        "press Escape",
+        "expect gone menu",
+    ],
+    "Marker": ['expect button "Open draft"'],
+    "Meter": [
+        'expect meter "Disk"',
+        'expect status "Filling up"',
+        'click button "Use 32 GB"',
+        'click button "Use 32 GB"',
+        'expect status "Almost full"',
+        'click button "Free 32 GB"',
+        'click button "Free 32 GB"',
+        'click button "Free 32 GB"',
+        'click button "Free 32 GB"',
+        'expect status "Plenty of space"',
+        'expect count meter "Battery" = 3',
+    ],
+    "Message": ['expect button "Copy message"', 'expect button "Like message"'],
+    "MessageScroller": [
+        'fill textbox "Write a message…" = Hola desde el E2E',
+        'click button "Send"',
+        'expect textbox "Write a message…" = ""',
+    ],
+    "NativeMenu": ['expect button "Open Menu"'],
+    "Notification": [
+        'click button "Show Notification"',
+        'expect button "Show Notification"',
+    ],
+    "NumberInput": [
+        'expect textbox "Normal Integer" = "1"',
+        'click textbox "Normal Integer"',
+        "press ArrowUp",
+        'expect textbox "Normal Integer" = "2"',
+        "press ArrowDown",
+        'expect textbox "Normal Integer" = "1"',
+    ],
+    "OtpInput": ['expect button "Options"', "screenshot otp-input"],
+    "Pagination": ['expect landmark "Pagination"', 'expect button "Next"'],
+    "Popover": [
+        'click button "Popup Form"',
+        'expect dialog "Popup Form"',
+        'expect button "Submit" in dialog "Popup Form"',
+        "press Escape",
+        'expect gone dialog "Popup Form"',
+    ],
+    "Progress": ['expect button "Value: 25%"'],
+    "Questionnaire": [
+        'expect progressbar "Question 1 of 3"',
+        'click radio "Question prompts"',
+        # A single-choice answer moves on to the next question.
+        'expect progressbar "Question 2 of 3"',
+    ],
+    "Radio": [
+        'click radio "Express delivery"',
+        'expect radio "Express delivery" [checked]',
+        'expect radio "Standard delivery" [!checked]',
+        'expect radio "Store pickup" [disabled]',
+    ],
+    "Rating": [
+        'expect radio "3 stars" in group "Your rating" [checked]',
+        'click radio "4 stars" in group "Your rating"',
+        'expect radio "4 stars" in group "Your rating" [checked]',
+        'expect radio "3 stars" in group "Your rating" [!checked]',
+        'expect radio "2 stars" in group "Disabled rating" [checked,disabled]',
+    ],
+    "Resizable": ['expect button "Hide Left"'],
+    "Scrollbar": ['expect button "Options"', "screenshot scrollbar"],
+    "Select": [
+        'click combobox "Programming language"',
+        "press Escape",
+        'expect combobox "Programming language"',
+        "expect combobox [disabled]",
+    ],
+    "Separator": ['expect label ~"GPUI Component is a Rust GUI"'],
+    "Settings": ['expect label "Dark Mode"', 'expect checkbox "Auto Switch Theme"'],
+    "Shell": [
+        'expect label "0 / 10 watched"',
+        # The Rust panel and the JavaScript panel draw the same watch list.
+        'expect count button "Watch Apple" = 2',
+        'expect button "Reload script"',
+    ],
+    "Sheet": [
+        'click button "Right Sheet..."',
+        'expect dialog "Sheet Title"',
+        'expect textbox "Your Name" in dialog "Sheet Title"',
+        "press Escape",
+        'expect gone dialog "Sheet Title"',
+    ],
+    "Shimmer": ['click button "Replay"', 'expect button "Replay"'],
+    "Sidebar": ['expect button "New Project"', 'expect group "Platform"'],
+    "Skeleton": ["screenshot skeleton"],
+    "Slider": ["expect slider"],
+    "Speech": ['expect count textbox "Type or dictate" = 2', 'expect button "Dictation unavailable" [disabled]'],
+    "Sparkline": [
+        'expect img "Frame time"',
+        'click button "Add Sample"',
+        'expect img "Requests per second"',
+    ],
+    "Spinner": ['expect button "Size: Medium"', "screenshot spinner"],
+    "StatusBar": ['expect button "Rust"', 'expect button "UTF-8"'],
+    "Stepper": ['expect button "Options"'],
+    "Switch": [
+        'click button "Automatically transcribe downloaded episodes"',
+        'expect button "Automatically transcribe downloaded episodes" [pressed]',
+        'expect button "Airplane mode" [pressed,disabled]',
+    ],
+    "Table": ["expect count cell >= 10"],
+    "Tabs": [
+        "scroll @700,600 6",
+        'click tab "Tab 1"',
+        'expect tab "Tab 1" [selected]',
+        'expect tab "Tab 0" [!selected]',
+        'click tab "Tab 0"',
+        'expect tab "Tab 0" [selected]',
+    ],
+    "Tag": ['expect button "Size: Medium"', "screenshot tag"],
+    "Textarea": ['expect button "Insert command"', 'expect button "Attach image"'],
+    "Theme Colors": ['expect button "Set Theme"', 'expect button "Toggle Primary submenu"'],
+    "TimeField": ['expect button "Size: Medium"', "screenshot time-field"],
+    "Timeline": [
+        'expect list "Deployment"',
+        'expect count listitem in list "Deployment" = 4',
+        'click button "Next Step"',
+        'click button "Next Step"',
+        'expect button "Restart"',
+        'click button "Restart"',
+        'expect button "Next Step"',
+    ],
+    "Toggle": ['expect button "Size: Medium"', "screenshot toggle"],
+    "Toolbar": ['expect group "Formatting"', 'fill textbox "Search" = query', 'expect button "Refresh"'],
+    "Tooltip": [
+        'expect checkbox "Remember me" [checked]',
+        'expect radio "Radio with tooltip" [checked]',
+        'hover button "Toggle bold"',
+        'expect button "Toggle favorite"',
+    ],
+    "Tree": ['expect button "Select Item"'],
+    "VirtualList": ['click button "Bottom"', 'expect button "Top"'],
+}
+
+
+def story_titles() -> list[str]:
+    """Story titles in gallery order."""
+    titles = []
+    for name in re.findall(r"StoryContainer::panel::<(\w+)>", GALLERY.read_text()):
+        for path in STORIES.rglob("*.rs"):
+            text = path.read_text()
+            if re.search(rf"impl\s+(super::|crate::|crate::stories::)?Story\s+for\s+{name}\b", text):
+                title = re.search(r'fn title\(\) -> &\'static str \{\s*"([^"]+)"', text)
+                titles.append(title.group(1))
+                break
+        else:
+            sys.exit(f"no Story impl found for {name}")
+    return titles
+
+
+def render(part: int, titles: list[str]) -> str:
+    steps = []
+    for title in titles:
+        if title != "Introduction":
+            steps.append(f"fill textbox \"Search…\" = {title}")
+        steps.append(f'expect treeitem "{title}" [selected]')
+        steps.extend(SPEC[title])
+    steps.append(f'expect treeitem "{titles[-1]}"')
+    lines = [
+        "# Generated by script/gallery-e2e from its SPEC; edit the script, not this file.",
+        "schema_version: 2",
+        f"id: gallery-components-{part}",
+        "adapter: desktop",
+        "timeout_ms: 300000",
+        "covers:",
+        '  - "crates/story/src/**"',
+        '  - "script/gallery-e2e"',
+    ]
+    lines += [f'  - "crates/component/src/{module}"' for module in COVERS[part]]
+    lines += [
+        "display:",
+        "  width: 1440",
+        "  height: 900",
+        "launch:",
+        '  command: ["${repo}/target/release/gpui-component-story"]',
+        "  env:",
+        '    XDG_DATA_HOME: "${work}/data"',
+        "steps:",
+    ]
+    for step in steps:
+        quoted = ": " in step or " #" in step
+        lines.append(f"  - '{step}'" if quoted else f"  - {step}")
+    return "\n".join(lines) + "\n"
+
+
+def module_globs(titles: list[str]) -> list[str]:
+    """Component sources a group of stories exercises, by naming convention."""
+    found = []
+    for title in titles:
+        stem = re.sub(r"(?<!^)(?=[A-Z])", "_", title.replace(" ", "")).lower()
+        for candidate in (f"{stem}.rs", f"{stem}/**"):
+            if list((ROOT / "crates/component/src").glob(candidate)):
+                found.append(candidate)
+    return sorted(set(found))
+
+
+def main() -> None:
+    check = "--check" in sys.argv[1:]
+    titles = story_titles()
+    missing = [title for title in titles if title not in SPEC]
+    stale = [title for title in SPEC if title not in titles]
+    if missing or stale:
+        sys.exit(f"gallery-e2e SPEC is out of date: missing {missing}, unknown {stale}")
+    size = -(-len(titles) // PARTS)
+    groups = [titles[i : i + size] for i in range(0, len(titles), size)]
+    global COVERS
+    COVERS = {part: module_globs(group) for part, group in enumerate(groups, 1)}
+    outdated = []
+    for part, group in enumerate(groups, 1):
+        path = OUT / f"gallery-components-{part}.e2e.yaml"
+        text = render(part, group)
+        if check:
+            if not path.exists() or path.read_text() != text:
+                outdated.append(path.name)
+        else:
+            path.write_text(text)
+            print(f"wrote {path.relative_to(ROOT)} ({len(group)} stories)")
+    if outdated:
+        sys.exit(f"stale cases, run script/gallery-e2e: {outdated}")
+    if check:
+        print(f"gallery-e2e: {len(titles)} stories covered in {len(groups)} cases")
+
+
+COVERS: dict[int, list[str]] = {}
+
+if __name__ == "__main__":
+    main()

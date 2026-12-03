@@ -14,6 +14,7 @@ mod icon;
 mod index_path;
 #[cfg(all(feature = "full", any(feature = "inspector", debug_assertions)))]
 mod inspector;
+mod lazy_style;
 mod root;
 mod sizing;
 mod styled;
@@ -95,6 +96,7 @@ pub mod menu;
 pub mod message;
 #[cfg(feature = "full")]
 pub mod message_scroller;
+pub mod meter;
 pub mod native_menu;
 pub mod notification;
 #[cfg(feature = "full")]
@@ -126,6 +128,7 @@ pub mod shimmer;
 pub mod sidebar;
 pub mod skeleton;
 pub mod slider;
+pub mod sparkline;
 #[cfg(feature = "full")]
 pub mod speech;
 pub mod spinner;
@@ -143,6 +146,7 @@ pub mod table;
 pub mod tag;
 pub mod text;
 pub mod theme;
+pub mod timeline;
 #[cfg(feature = "full")]
 pub mod toolbar;
 pub mod tooltip;

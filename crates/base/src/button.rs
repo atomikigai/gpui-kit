@@ -23,14 +23,16 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub struct Button {
     id: ElementId,
     base: crate::ObservedElement<Stateful<Div>>,
-    style: StyleRefinement,
-    semantic_styles: ButtonStyles,
+    style: crate::lazy_style::LazyStyle,
+    // State styles are rarely set; boxing them keeps `Button` small, since
+    // every builder call moves it and an inline `StyleRefinement` is 640 bytes.
+    semantic_styles: Option<Box<ButtonStyles>>,
     selected: bool,
     disabled: bool,
-    hover_style: Option<StyleRefinement>,
-    active_style: Option<StyleRefinement>,
-    group_hover_style: Option<(SharedString, StyleRefinement)>,
-    group_active_style: Option<(SharedString, StyleRefinement)>,
+    hover_style: Option<Box<StyleRefinement>>,
+    active_style: Option<Box<StyleRefinement>>,
+    group_hover_style: Option<Box<(SharedString, StyleRefinement)>>,
+    group_active_style: Option<Box<(SharedString, StyleRefinement)>>,
     children: SmallVec<[AnyElement; 2]>,
     on_click: Option<ClickHandler>,
     accessibility_label: Option<SharedString>,
@@ -47,8 +49,8 @@ impl Button {
         Self {
             base: div().id(id.clone()).test_support(),
             id,
-            style: StyleRefinement::default(),
-            semantic_styles: ButtonStyles::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            semantic_styles: None,
             selected: false,
             disabled: false,
             hover_style: None,
@@ -97,7 +99,8 @@ impl Button {
 
     /// Defines application-owned styles for the button's semantic states.
     pub fn styles(mut self, build: impl FnOnce(ButtonStyles) -> ButtonStyles) -> Self {
-        self.semantic_styles = build(self.semantic_styles);
+        let styles = self.semantic_styles.take().map(|styles| *styles);
+        self.semantic_styles = Some(Box::new(build(styles.unwrap_or_default())));
         self
     }
 
@@ -165,8 +168,14 @@ impl Button {
         crate::state_style::resolve_style(
             &self.style,
             [
-                self.selected.then_some(&self.semantic_styles.selected),
-                self.disabled.then_some(&self.semantic_styles.disabled),
+                self.semantic_styles
+                    .as_deref()
+                    .filter(|_| self.selected)
+                    .map(|styles| &styles.selected),
+                self.semantic_styles
+                    .as_deref()
+                    .filter(|_| self.disabled)
+                    .map(|styles| &styles.disabled),
             ]
             .into_iter()
             .flatten(),
@@ -187,8 +196,8 @@ impl Selectable for Button {
 /// Semantic styles supported by [`Button`].
 #[derive(Default)]
 pub struct ButtonStyles {
-    selected: StyleRefinement,
-    disabled: StyleRefinement,
+    selected: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl ButtonStyles {
@@ -225,7 +234,7 @@ impl InteractiveElement for Button {
     }
 
     fn hover(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
-        self.hover_style = Some(f(StyleRefinement::default()));
+        self.hover_style = Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -234,14 +243,14 @@ impl InteractiveElement for Button {
         group_name: impl Into<SharedString>,
         f: impl FnOnce(StyleRefinement) -> StyleRefinement,
     ) -> Self {
-        self.group_hover_style = Some((group_name.into(), f(StyleRefinement::default())));
+        self.group_hover_style = Some(Box::new((group_name.into(), f(StyleRefinement::default()))));
         self
     }
 }
 
 impl StatefulInteractiveElement for Button {
     fn active(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
-        self.active_style = Some(f(StyleRefinement::default()));
+        self.active_style = Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -250,7 +259,8 @@ impl StatefulInteractiveElement for Button {
         group_name: impl Into<SharedString>,
         f: impl FnOnce(StyleRefinement) -> StyleRefinement,
     ) -> Self {
-        self.group_active_style = Some((group_name.into(), f(StyleRefinement::default())));
+        self.group_active_style =
+            Some(Box::new((group_name.into(), f(StyleRefinement::default()))));
         self
     }
 }
@@ -316,15 +326,17 @@ impl RenderOnce for Button {
                 },
             )
             .when_some(self.hover_style, |this, style| {
-                this.hover(|_| pointer_style(style))
+                this.hover(|_| pointer_style(*style))
             })
             .when_some(self.active_style, |this, style| {
-                this.active(|_| pointer_style(style))
+                this.active(|_| pointer_style(*style))
             })
-            .when_some(self.group_hover_style, |this, (group, style)| {
+            .when_some(self.group_hover_style, |this, group_style| {
+                let (group, style) = *group_style;
                 this.group_hover(group, |_| pointer_style(style))
             })
-            .when_some(self.group_active_style, |this, (group, style)| {
+            .when_some(self.group_active_style, |this, group_style| {
+                let (group, style) = *group_style;
                 this.group_active(group, |_| pointer_style(style))
             })
             .children(self.children)

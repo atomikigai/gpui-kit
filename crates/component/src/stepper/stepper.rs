@@ -13,7 +13,7 @@ use crate::{AxisExt, Sizable, Size, StyledExt as _, stepper::StepperItem};
 #[derive(IntoElement)]
 pub struct Stepper {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     items: Vec<StepperItem>,
     step: usize,
     layout: Axis,
@@ -30,7 +30,7 @@ impl Stepper {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             items: Vec::new(),
             step: 0,
             layout: Axis::Horizontal,

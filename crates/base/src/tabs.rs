@@ -26,7 +26,7 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub struct Tab {
     id: ElementId,
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: TabStyles,
     selected: bool,
     disabled: bool,
@@ -42,7 +42,7 @@ impl Tab {
         Self {
             id: id.into(),
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: TabStyles::default(),
             selected: false,
             disabled: false,
@@ -111,8 +111,8 @@ impl Tab {
 
 #[derive(Default)]
 pub struct TabStyles {
-    selected: StyleRefinement,
-    disabled: StyleRefinement,
+    selected: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl TabStyles {
@@ -239,7 +239,7 @@ impl RenderOnce for Tab {
 pub struct Tabs {
     id: ElementId,
     base: gpui::Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     axis: Axis,
     children: SmallVec<[AnyElement; 2]>,
 }
@@ -249,7 +249,7 @@ impl Tabs {
         let id = id.into();
         Self {
             base: div().id(id.clone()),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             axis: Axis::Horizontal,
             children: SmallVec::new(),
             id,

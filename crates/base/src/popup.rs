@@ -29,7 +29,7 @@ struct PopupAnchorState {
 pub struct Popup {
     id: ElementId,
     base: gpui::Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     anchor: Anchor,
     offset: Pixels,
     boundary: Option<Bounds<Pixels>>,
@@ -44,7 +44,7 @@ impl Popup {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             anchor: Anchor::TopLeft,
             offset: px(0.),
             boundary: None,

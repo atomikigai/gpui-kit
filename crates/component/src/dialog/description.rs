@@ -17,7 +17,7 @@ use crate::{ActiveTheme as _, StyledExt as _};
 #[derive(IntoElement)]
 pub struct DialogDescription {
     base: BaseDialogDescription,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -25,7 +25,7 @@ impl DialogDescription {
     pub fn new() -> Self {
         Self {
             base: BaseDialogDescription::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: vec![],
         }
     }

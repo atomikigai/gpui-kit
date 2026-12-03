@@ -41,7 +41,7 @@ fn ellipsis_menu_pages(hidden: Range<usize>, current_page: usize) -> Range<usize
 #[derive(IntoElement)]
 pub struct Pagination {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     current_page: usize,
     total_pages: usize,
@@ -56,7 +56,7 @@ impl Pagination {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             current_page: 1,
             total_pages: 1,

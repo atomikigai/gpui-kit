@@ -23,7 +23,7 @@ type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct HoverCard {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     anchor: Anchor,
     tap_to_open: bool,
     trigger: Option<AnyElement>,
@@ -37,7 +37,7 @@ impl HoverCard {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             anchor: Anchor::TopCenter,
             tap_to_open: crate::is_mobile(),
             trigger: None,

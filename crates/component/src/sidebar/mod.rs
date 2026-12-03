@@ -233,7 +233,7 @@ pub trait SidebarItem: Collapsible + Clone {
 #[derive(IntoElement)]
 pub struct Sidebar<E: SidebarItem + 'static> {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     content: Vec<E>,
     /// header view
     header: Option<AnyElement>,
@@ -250,7 +250,7 @@ impl<E: SidebarItem> Sidebar<E> {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             content: vec![],
             header: None,
             footer: None,

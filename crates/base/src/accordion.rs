@@ -16,7 +16,7 @@ type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct Accordion {
     base: crate::ObservedElement<gpui::Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -24,7 +24,7 @@ impl Accordion {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }
@@ -68,7 +68,7 @@ impl RenderOnce for Accordion {
 #[derive(IntoElement)]
 pub struct AccordionItem {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     open: bool,
     disabled: bool,
     header: Option<AccordionHeader>,
@@ -80,7 +80,7 @@ impl AccordionItem {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             open: false,
             disabled: false,
             header: None,
@@ -137,7 +137,7 @@ impl RenderOnce for AccordionItem {
 #[derive(IntoElement)]
 pub struct AccordionHeader {
     id: Option<ElementId>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     level: usize,
     trigger: AccordionTrigger,
     children: SmallVec<[AnyElement; 1]>,
@@ -147,7 +147,7 @@ impl AccordionHeader {
     pub fn new(trigger: AccordionTrigger) -> Self {
         Self {
             id: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             level: 3,
             trigger,
             children: SmallVec::new(),
@@ -207,7 +207,7 @@ impl RenderOnce for AccordionHeader {
 #[derive(IntoElement)]
 pub struct AccordionPanel {
     id: Option<ElementId>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     open: bool,
     keep_mounted: bool,
     children: SmallVec<[AnyElement; 2]>,
@@ -217,7 +217,7 @@ impl AccordionPanel {
     pub fn new() -> Self {
         Self {
             id: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             open: false,
             keep_mounted: false,
             children: SmallVec::new(),
@@ -277,7 +277,7 @@ impl RenderOnce for AccordionPanel {
 #[derive(IntoElement)]
 pub struct AccordionTrigger {
     base: crate::ObservedElement<gpui::Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
     open: bool,
     disabled: bool,
@@ -288,7 +288,7 @@ impl AccordionTrigger {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
             open: false,
             disabled: false,

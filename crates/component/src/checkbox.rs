@@ -7,7 +7,7 @@ use crate::{
 use crate::{StyleSized as _, StyledExt as _, ThemeStyled as _};
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative, rems, svg,
 };
 use gpui_base::{CheckboxIndicator, CheckboxState, LogicalStyledExt as _, spring};
@@ -17,7 +17,7 @@ use gpui_base::{CheckboxIndicator, CheckboxState, LogicalStyledExt as _, spring}
 pub struct Checkbox {
     id: ElementId,
     base: gpui_base::Checkbox,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     // `Text` is legacy presentation state. During render it is composed into
     // the Base Checkbox child seam together with application children.
     label: Option<Text>,
@@ -42,7 +42,7 @@ impl Checkbox {
         Self {
             id: id.clone(),
             base: gpui_base::Checkbox::new(id),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             label: None,
             accessibility_label: None,
             children: Vec::new(),

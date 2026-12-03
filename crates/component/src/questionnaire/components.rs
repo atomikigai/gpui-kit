@@ -300,7 +300,7 @@ fn element_id(state: &Entity<QuestionnaireState>, suffix: impl std::fmt::Display
 #[derive(IntoElement)]
 pub struct Questionnaire {
     state: Entity<QuestionnaireState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -309,7 +309,7 @@ impl Questionnaire {
     pub fn new(state: &Entity<QuestionnaireState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -369,7 +369,7 @@ impl RenderOnce for Questionnaire {
 #[derive(IntoElement)]
 pub struct QuestionnaireProgress {
     state: Entity<QuestionnaireState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -378,7 +378,7 @@ impl QuestionnaireProgress {
     pub fn new(state: &Entity<QuestionnaireState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -439,7 +439,7 @@ macro_rules! questionnaire_item_part {
         pub struct $name {
             state: Entity<QuestionnaireState>,
             item: SharedString,
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             size: Option<Size>,
             children: Vec<AnyElement>,
         }
@@ -449,7 +449,7 @@ macro_rules! questionnaire_item_part {
                 Self {
                     state: state.clone(),
                     item: item.into(),
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     size: None,
                     children: Vec::new(),
                 }
@@ -528,7 +528,7 @@ questionnaire_item_part!(
 pub struct QuestionnaireItem {
     state: Entity<QuestionnaireState>,
     item: SharedString,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -538,7 +538,7 @@ impl QuestionnaireItem {
         Self {
             state: state.clone(),
             item: item.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -608,7 +608,7 @@ impl RenderOnce for QuestionnaireItem {
 pub struct QuestionnaireChoices {
     state: Entity<QuestionnaireState>,
     item: SharedString,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -618,7 +618,7 @@ impl QuestionnaireChoices {
         Self {
             state: state.clone(),
             item: item.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -687,10 +687,10 @@ pub struct QuestionnaireChoice {
     state: Entity<QuestionnaireState>,
     item: SharedString,
     value: SharedString,
-    style: StyleRefinement,
-    indicator_style: StyleRefinement,
-    content_style: StyleRefinement,
-    shortcut_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    indicator_style: crate::lazy_style::LazyStyle,
+    content_style: crate::lazy_style::LazyStyle,
+    shortcut_style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
     indicator_renderer: Option<ChoiceRenderer>,
@@ -707,10 +707,10 @@ impl QuestionnaireChoice {
             state: state.clone(),
             item: item.into(),
             value: value.into(),
-            style: StyleRefinement::default(),
-            indicator_style: StyleRefinement::default(),
-            content_style: StyleRefinement::default(),
-            shortcut_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            indicator_style: crate::lazy_style::LazyStyle::default(),
+            content_style: crate::lazy_style::LazyStyle::default(),
+            shortcut_style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
             indicator_renderer: None,
@@ -719,17 +719,17 @@ impl QuestionnaireChoice {
     }
 
     pub fn indicator_style(mut self, style: StyleRefinement) -> Self {
-        self.indicator_style = style;
+        self.indicator_style = style.into();
         self
     }
 
     pub fn content_style(mut self, style: StyleRefinement) -> Self {
-        self.content_style = style;
+        self.content_style = style.into();
         self
     }
 
     pub fn shortcut_style(mut self, style: StyleRefinement) -> Self {
-        self.shortcut_style = style;
+        self.shortcut_style = style.into();
         self
     }
 
@@ -1026,7 +1026,7 @@ impl RenderOnce for QuestionnaireChoice {
 /// Secondary text for custom choice compositions.
 #[derive(IntoElement)]
 pub struct QuestionnaireChoiceDescription {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -1034,7 +1034,7 @@ pub struct QuestionnaireChoiceDescription {
 impl QuestionnaireChoiceDescription {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -1084,7 +1084,7 @@ impl RenderOnce for QuestionnaireChoiceDescription {
 pub struct QuestionnaireInput {
     state: Entity<QuestionnaireState>,
     item: SharedString,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
 }
 
@@ -1093,7 +1093,7 @@ impl QuestionnaireInput {
         Self {
             state: state.clone(),
             item: item.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
         }
     }
@@ -1154,7 +1154,7 @@ impl RenderOnce for QuestionnaireInput {
 pub struct QuestionnaireError {
     state: Entity<QuestionnaireState>,
     item: SharedString,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -1164,7 +1164,7 @@ impl QuestionnaireError {
         Self {
             state: state.clone(),
             item: item.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -1240,7 +1240,7 @@ impl RenderOnce for QuestionnaireError {
 #[derive(IntoElement)]
 pub struct QuestionnaireActions {
     state: Entity<QuestionnaireState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     children: Vec<AnyElement>,
 }
@@ -1249,7 +1249,7 @@ impl QuestionnaireActions {
     pub fn new(state: &Entity<QuestionnaireState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             children: Vec::new(),
         }
@@ -1306,7 +1306,7 @@ macro_rules! questionnaire_action_part {
         #[derive(IntoElement)]
         pub struct $name {
             state: Entity<QuestionnaireState>,
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             size: Option<Size>,
             children: Vec<AnyElement>,
         }
@@ -1315,7 +1315,7 @@ macro_rules! questionnaire_action_part {
             pub fn new(state: &Entity<QuestionnaireState>) -> Self {
                 Self {
                     state: state.clone(),
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     size: None,
                     children: Vec::new(),
                 }

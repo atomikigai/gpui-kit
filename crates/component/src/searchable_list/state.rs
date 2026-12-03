@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle,
-    Focusable as _, IntoElement, Length, Pixels, StyleRefinement, Styled, Subscription, Window,
+    Focusable as _, IntoElement, Length, Pixels, Styled, Subscription, Window,
     prelude::FluentBuilder as _,
 };
 
@@ -62,7 +62,7 @@ where
 
     // Shared options
     pub(crate) size: Size,
-    pub(crate) style: StyleRefinement,
+    pub(crate) style: crate::lazy_style::LazyStyle,
     pub(crate) cleanable: bool,
     pub(crate) placeholder: Option<gpui::SharedString>,
     pub(crate) search_placeholder: Option<gpui::SharedString>,
@@ -152,7 +152,7 @@ where
             deferred_context: None,
             bounds: Bounds::default(),
             size: Size::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             cleanable: false,
             placeholder: None,
             search_placeholder: None,

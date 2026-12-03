@@ -16,7 +16,7 @@ use crate::{
 /// A setting group that can contain multiple setting items.
 #[derive(Clone)]
 pub struct SettingGroup {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     footer: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     variant: Option<GroupBoxVariant>,
 
@@ -35,7 +35,7 @@ impl SettingGroup {
     /// Create a new setting group.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             footer: None,
             variant: None,
             title: None,

@@ -54,7 +54,7 @@ fn color_palettes() -> Vec<Vec<Hsla>> {
 #[derive(IntoElement)]
 pub struct ColorPicker {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     state: Entity<ColorPickerState>,
     featured_colors: Option<Vec<Hsla>>,
     label: Option<SharedString>,
@@ -73,7 +73,7 @@ impl ColorPicker {
     pub fn new(state: &Entity<ColorPickerState>) -> Self {
         Self {
             id: ("color-picker", state.entity_id()).into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             state: state.clone(),
             featured_colors: None,
             size: Size::Medium,

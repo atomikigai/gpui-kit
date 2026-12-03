@@ -22,17 +22,17 @@ pub struct TextViewStyle {
     border: Hsla,
     paragraph_gap: Rems,
     heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
-    code_block: StyleRefinement,
-    table: StyleRefinement,
-    table_head: StyleRefinement,
-    table_cell: StyleRefinement,
+    code_block: crate::lazy_style::LazyStyle,
+    table: crate::lazy_style::LazyStyle,
+    table_head: crate::lazy_style::LazyStyle,
+    table_cell: crate::lazy_style::LazyStyle,
     inline_code: HighlightStyle,
     /// Explicit inline code refinements, applied after theme and surface colors.
-    inline_code_style: StyleRefinement,
+    inline_code_style: crate::lazy_style::LazyStyle,
     /// Explicit list marker refinements, applied after theme and surface colors.
-    list_style: StyleRefinement,
+    list_style: crate::lazy_style::LazyStyle,
     /// Explicit blockquote refinements, applied after theme and surface colors.
-    blockquote_style: StyleRefinement,
+    blockquote_style: crate::lazy_style::LazyStyle,
     /// The table body background, or the theme surface when `None`. Only
     /// [`Self::on_text_color`] sets it, to let a table on an inverted surface
     /// show that surface.
@@ -100,17 +100,17 @@ impl TextViewStyle {
             border: colors.border,
             paragraph_gap: rems(0.75),
             heading: Arc::new(|_| StyleRefinement::default()),
-            code_block: StyleRefinement::default(),
-            table: StyleRefinement::default(),
-            table_head: StyleRefinement::default(),
-            table_cell: StyleRefinement::default(),
+            code_block: crate::lazy_style::LazyStyle::default(),
+            table: crate::lazy_style::LazyStyle::default(),
+            table_head: crate::lazy_style::LazyStyle::default(),
+            table_cell: crate::lazy_style::LazyStyle::default(),
             inline_code: HighlightStyle {
                 background_color: Some(colors.accent),
                 ..Default::default()
             },
-            inline_code_style: StyleRefinement::default(),
-            list_style: StyleRefinement::default(),
-            blockquote_style: StyleRefinement::default(),
+            inline_code_style: crate::lazy_style::LazyStyle::default(),
+            list_style: crate::lazy_style::LazyStyle::default(),
+            blockquote_style: crate::lazy_style::LazyStyle::default(),
             table_background: None,
             table_row_hover: None,
             is_dark,
@@ -185,7 +185,7 @@ impl TextViewStyle {
     /// input over it no longer scrolls an ancestor list until the code reaches
     /// its edge.
     pub fn with_code_block(mut self, style: StyleRefinement) -> Self {
-        self.code_block = style;
+        self.code_block = style.into();
         self
     }
 
@@ -209,7 +209,7 @@ impl TextViewStyle {
     /// font sizes are ignored. Explicit refinements also take precedence on
     /// inverted surfaces.
     pub fn with_inline_code_style(mut self, style: StyleRefinement) -> Self {
-        self.inline_code_style = normalize_inline_code_style(style);
+        self.inline_code_style = normalize_inline_code_style(style).into();
         self
     }
 
@@ -223,7 +223,7 @@ impl TextViewStyle {
     /// link color. Unspecified properties keep the existing defaults, and
     /// explicit refinements also take precedence on inverted surfaces.
     pub fn with_list_style(mut self, style: StyleRefinement) -> Self {
-        self.list_style = style;
+        self.list_style = style.into();
         self
     }
 
@@ -237,7 +237,7 @@ impl TextViewStyle {
     /// heading and table font sizes. Unspecified properties keep the existing
     /// defaults, and explicit refinements also take precedence on inverted surfaces.
     pub fn with_blockquote_style(mut self, style: StyleRefinement) -> Self {
-        self.blockquote_style = style;
+        self.blockquote_style = style.into();
         self
     }
 
@@ -249,14 +249,14 @@ impl TextViewStyle {
     /// text) down to a per-column floor when the frame is narrower, and below
     /// that the table scrolls horizontally instead of squeezing further.
     pub fn with_table(mut self, style: StyleRefinement) -> Self {
-        self.table = style;
+        self.table = style.into();
         self
     }
 
     /// Sets the style refinement for the header row (the first row) of a
     /// table, applied on top of the header background and foreground.
     pub fn with_table_head(mut self, style: StyleRefinement) -> Self {
-        self.table_head = style;
+        self.table_head = style.into();
         self
     }
 
@@ -266,7 +266,7 @@ impl TextViewStyle {
     /// a single line — columns then never shrink and the table scrolls as soon
     /// as the content is wider than the frame.
     pub fn with_table_cell(mut self, style: StyleRefinement) -> Self {
-        self.table_cell = style;
+        self.table_cell = style.into();
         self
     }
 
@@ -431,7 +431,7 @@ impl TextViewStyle {
                 background_color: Some(code_background),
                 ..self.inline_code
             })
-            .with_table_head(table_head)
+            .with_table_head(table_head.into_inner())
             .with_dark(!self.is_dark);
         style.table_background = Some(gpui::transparent_black());
         style.table_row_hover = self.table_row_hover.map(|_| color.opacity(0.08));

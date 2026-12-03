@@ -251,7 +251,7 @@ pub struct ResizablePanel {
     size_range: Range<Pixels>,
     children: Vec<AnyElement>,
     visible: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     handle_appearance: Option<ResizeHandleRenderer>,
     fixed: bool,
 }
@@ -267,7 +267,7 @@ impl ResizablePanel {
             axis: Axis::Horizontal,
             children: vec![],
             visible: true,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             handle_appearance: None,
             fixed: false,
         }

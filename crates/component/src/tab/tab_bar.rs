@@ -52,7 +52,7 @@ type TabContextMenu = dyn Fn(usize, PopupMenu, &mut Window, &mut Context<PopupMe
 pub struct TabBar {
     id: ElementId,
     base: gpui_base::Tabs,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     scroll_handle: Option<ScrollHandle>,
     prefix: Option<AnyElement>,
     suffix: Option<AnyElement>,
@@ -74,7 +74,7 @@ impl TabBar {
         Self {
             id: id.clone(),
             base: gpui_base::Tabs::new(id).px(px(-1.)),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
             scroll_handle: None,
             prefix: None,

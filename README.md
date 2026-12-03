@@ -31,6 +31,17 @@ hosts add `gpui-shell` separately; its default `components` feature supplies the
 
 See the [executable application recipe and AI-assisted development acceptance checks](examples/ai_recipes/README.md) for a tested starting point and verification commands.
 
+## This fork
+
+This fork ships GPUI with its performance, input and accessibility patches
+applied: depend on it with one line and no `[patch]` table.
+
+```toml
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0" }
+```
+
+See [docs/FORK.md](docs/FORK.md) for what is patched and the tools that keep it reproducible.
+
 ## Features
 
 - **75+ Components and Primitives**: Forms, navigation, overlays, data display, editing, feedback, and layout, with polished interactions and productive defaults.

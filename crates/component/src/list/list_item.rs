@@ -27,7 +27,7 @@ impl ListItemMode {
 pub struct ListItem {
     base: Stateful<Div>,
     mode: ListItemMode,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     disabled: bool,
     selected: bool,
     secondary_selected: bool,
@@ -48,7 +48,7 @@ impl ListItem {
         Self {
             mode: ListItemMode::Entry,
             base: h_flex().id(id),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             disabled: false,
             selected: false,
             secondary_selected: false,

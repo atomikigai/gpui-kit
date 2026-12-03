@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, App, Hsla, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder, px, relative,
+    AnyElement, App, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
+    prelude::FluentBuilder, px, relative,
 };
 use gpui_base::LogicalStyledExt as _;
 
@@ -30,7 +30,7 @@ impl BadgeVariant {
 /// A badge for displaying a count, dot, or icon on an element.
 #[derive(IntoElement)]
 pub struct Badge {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     count: usize,
     max: usize,
     variant: BadgeVariant,
@@ -43,7 +43,7 @@ impl Badge {
     /// Create a new badge.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             count: 0,
             max: 99,
             variant: Default::default(),

@@ -16,7 +16,7 @@ use gpui_base::plot::shape::{Arc, ArcData};
 #[derive(IntoElement)]
 pub struct ProgressCircle {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     color: Option<Hsla>,
     value: f32,
     accessibility_label: Option<SharedString>,
@@ -33,7 +33,7 @@ impl ProgressCircle {
             value: Default::default(),
             color: None,
             accessibility_label: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             children: Vec::new(),
             loading: false,

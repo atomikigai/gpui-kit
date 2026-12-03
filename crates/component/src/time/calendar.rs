@@ -39,7 +39,7 @@ pub struct Calendar {
     id: ElementId,
     size: Size,
     state: Entity<CalendarState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     number_of_months: usize,
     first_day_of_week: Weekday,
 }
@@ -50,7 +50,7 @@ impl Calendar {
             id: ("calendar", state.entity_id()).into(),
             size: Size::default(),
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             number_of_months: 1,
             first_day_of_week: Weekday::Sunday,
         }

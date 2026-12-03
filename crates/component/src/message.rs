@@ -28,7 +28,7 @@ impl MessageAlignment {
 /// A vertical stack of consecutive messages from the same sender.
 #[derive(IntoElement)]
 pub struct MessageGroup {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -36,7 +36,7 @@ impl MessageGroup {
     /// Create an empty message group.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -78,8 +78,8 @@ impl RenderOnce for MessageGroup {
 pub struct Message {
     id: Option<ElementId>,
     role: RoleOverride,
-    style: StyleRefinement,
-    stack_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    stack_style: crate::lazy_style::LazyStyle,
     alignment: MessageAlignment,
     avatar: Option<MessageAvatar>,
     header: Option<MessageHeader>,
@@ -93,8 +93,8 @@ impl Message {
         Self {
             id: None,
             role: RoleOverride::default(),
-            style: StyleRefinement::default(),
-            stack_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            stack_style: crate::lazy_style::LazyStyle::default(),
             alignment: MessageAlignment::Start,
             avatar: None,
             header: None,
@@ -129,7 +129,7 @@ impl Message {
 
     /// Refine the inner vertical stack that contains the named slots.
     pub fn with_stack_style(mut self, style: StyleRefinement) -> Self {
-        self.stack_style = style;
+        self.stack_style = style.into();
         self
     }
 
@@ -262,7 +262,7 @@ impl RenderOnce for Message {
 /// flush with the bottom edge of the visible message surface.
 #[derive(IntoElement)]
 pub struct MessageAvatar {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -270,7 +270,7 @@ impl MessageAvatar {
     /// Create an empty avatar slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -316,7 +316,7 @@ impl RenderOnce for MessageAvatar {
 /// Header content such as a sender name and timestamp.
 #[derive(IntoElement)]
 pub struct MessageHeader {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     content_inset: Option<bool>,
     children: Vec<AnyElement>,
 }
@@ -325,7 +325,7 @@ impl MessageHeader {
     /// Create an empty message header.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             content_inset: None,
             children: Vec::new(),
         }
@@ -383,7 +383,7 @@ impl RenderOnce for MessageHeader {
 /// The message body slot. It can contain bubbles, images, code, or files.
 #[derive(IntoElement)]
 pub struct MessageContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     alignment: MessageAlignment,
     has_ghost_bubble: bool,
     children: Vec<AnyElement>,
@@ -393,7 +393,7 @@ impl MessageContent {
     /// Create an empty message body.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             alignment: MessageAlignment::Start,
             has_ghost_bubble: false,
             children: Vec::new(),
@@ -458,7 +458,7 @@ impl RenderOnce for MessageContent {
 /// Footer content such as delivery state, reactions, or action buttons.
 #[derive(IntoElement)]
 pub struct MessageFooter {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     content_inset: Option<bool>,
     children: Vec<AnyElement>,
 }
@@ -467,7 +467,7 @@ impl MessageFooter {
     /// Create an empty message footer.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             content_inset: None,
             children: Vec::new(),
         }
@@ -538,7 +538,7 @@ mod tests {
             .footer(MessageFooter::new().content_inset(false).child("Delivered"));
 
         assert_eq!(message.alignment, MessageAlignment::End);
-        assert_eq!(message.stack_style, stack_style);
+        assert_eq!(message.stack_style, stack_style.into());
         assert!(message.avatar.is_some());
         assert!(message.header.is_some());
         assert!(message.content.is_some());

@@ -140,7 +140,9 @@ pub(crate) enum IconSource {
 
 #[derive(Clone, IntoElement)]
 pub struct Icon {
-    style: StyleRefinement,
+    // Most icons are sized through `Sizable`; the style is allocated only when
+    // `Styled` is used, which keeps `Icon` small to move through builders.
+    style: Option<Box<StyleRefinement>>,
     source: IconSource,
     text_color: Option<Hsla>,
     size: Option<Size>,
@@ -150,7 +152,7 @@ pub struct Icon {
 impl Default for Icon {
     fn default() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: None,
             source: IconSource::Path("".into()),
             text_color: None,
             size: None,
@@ -204,12 +206,23 @@ impl Icon {
     /// Whether `other` takes up exactly the same space as this icon. The
     /// source, color and transformation change only what it paints.
     pub(crate) fn same_layout(&self, other: &Self) -> bool {
-        self.style == other.style && self.size == other.size
+        let same_style = match (&self.style, &other.style) {
+            (Some(style), Some(other)) => style == other,
+            (Some(style), None) | (None, Some(style)) => **style == StyleRefinement::default(),
+            (None, None) => true,
+        };
+        same_style && self.size == other.size
     }
 
     /// Whether the icon was given a size, through [`Sizable`] or [`Styled`].
     pub(crate) fn has_size(&self) -> bool {
-        self.size.is_some() || self.style.size.width.is_some() || self.style.size.height.is_some()
+        self.size.is_some() || self.has_base_size()
+    }
+
+    fn has_base_size(&self) -> bool {
+        self.style
+            .as_ref()
+            .is_some_and(|style| style.size.width.is_some() || style.size.height.is_some())
     }
 
     /// Create a new view for the icon
@@ -247,11 +260,11 @@ impl Icon {
 
     fn into_svg(self, text_size: Pixels, fallback_color: Hsla) -> Svg {
         let text_color = self.text_color.unwrap_or(fallback_color);
-        let has_base_size = self.style.size.width.is_some() || self.style.size.height.is_some();
+        let has_base_size = self.has_base_size();
 
         svg()
-            .map(|mut this| {
-                *this.style() = self.style;
+            .when_some(self.style, |mut this, style| {
+                *this.style() = *style;
                 this
             })
             .flex_shrink_0()
@@ -276,7 +289,7 @@ impl Icon {
 
 impl Styled for Icon {
     fn style(&mut self) -> &mut StyleRefinement {
-        &mut self.style
+        self.style.get_or_insert_with(Default::default)
     }
 
     fn text_color(mut self, color: impl Into<Hsla>) -> Self {

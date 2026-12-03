@@ -11,7 +11,7 @@ use crate::{ActiveTheme, StyledExt};
 /// A tag for displaying keyboard keybindings.
 #[derive(IntoElement, Clone, Debug)]
 pub struct Kbd {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     stroke: Keystroke,
     label: Option<SharedString>,
     appearance: bool,
@@ -28,7 +28,7 @@ impl Kbd {
     /// Create a new Kbd element with the given [`Keystroke`].
     pub fn new(stroke: Keystroke) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             stroke,
             label: None,
             appearance: true,

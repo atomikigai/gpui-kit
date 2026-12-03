@@ -351,10 +351,8 @@ impl WgpuRenderer {
                 // into RSS even when rendering on NVIDIA. If hardware Vulkan cannot configure
                 // the surface (e.g. Xvfb), we clear the filter and retry with all ICDs + GL.
                 let filtered_icds = filter_hardware_vulkan_icds();
-                let vulkan = WgpuContext::instance(
-                    Some(Box::new(window.clone())),
-                    wgpu::Backends::VULKAN,
-                );
+                let vulkan =
+                    WgpuContext::instance(Some(Box::new(window.clone())), wgpu::Backends::VULKAN);
                 let attempt = create_surface(&vulkan).and_then(|surface| {
                     WgpuContext::new(vulkan, &surface, &config, compositor_gpu)
                         .map(|context| (context, surface))
@@ -1446,9 +1444,11 @@ impl WgpuRendererCore {
         let globals_bytes: [u8; std::mem::size_of::<GlobalParams>()] =
             bytemuck::bytes_of(&globals).try_into().unwrap();
         if self.last_globals != Some(globals_bytes) {
-            self.resources()
-                .queue
-                .write_buffer(&self.resources().globals_buffer, 0, &globals_bytes);
+            self.resources().queue.write_buffer(
+                &self.resources().globals_buffer,
+                0,
+                &globals_bytes,
+            );
             self.last_globals = Some(globals_bytes);
         }
         self.prepare_texture_bind_groups(scene);
@@ -1659,9 +1659,7 @@ impl WgpuRendererCore {
                             size: None,
                         })
                     }
-                    InstanceData::Texture { view, .. } => {
-                        wgpu::BindingResource::TextureView(view)
-                    }
+                    InstanceData::Texture { view, .. } => wgpu::BindingResource::TextureView(view),
                 },
             }],
         })

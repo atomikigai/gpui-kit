@@ -28,7 +28,7 @@ pub struct SettingPage {
     pub(super) title_suffix: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     pub(super) description: Option<SharedString>,
     pub(super) groups: Vec<SettingGroup>,
-    pub(super) header_style: StyleRefinement,
+    pub(super) header_style: crate::lazy_style::LazyStyle,
 }
 
 impl SettingPage {
@@ -41,7 +41,7 @@ impl SettingPage {
             title_suffix: None,
             description: None,
             groups: Vec::new(),
-            header_style: StyleRefinement::default(),
+            header_style: crate::lazy_style::LazyStyle::default(),
         }
     }
 
@@ -105,7 +105,7 @@ impl SettingPage {
 
     /// Set the style refinement for the header of the setting page.
     pub fn header_style(mut self, style: &StyleRefinement) -> Self {
-        self.header_style = style.clone();
+        self.header_style = style.clone().into();
         self
     }
 

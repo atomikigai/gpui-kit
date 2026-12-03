@@ -1,15 +1,27 @@
 schema_version: 2
 id: fork-starter
 adapter: desktop
-timeout_ms: 120000
+timeout_ms: 900000
 covers:
-  - "examples/fork-starter/**"
+  - "tests/fixtures/fork-starter/**"
+  - "script/check-fork"
+  - "script/vendor-gpui"
+  - "Cargo.toml"
   - "crates/kit/**"
   - "vendor/**"
+setup:
+  # Builds the starter as a git dependency of a snapshot of this checkout,
+  # with no [patch] table, and fails unless GPUI resolves from the fork.
+  - run: ["${repo}/script/check-fork"]
+    timeout_ms: 900000
 display:
   width: 1280
   height: 800
 launch:
-  command: ["${repo}/target/debug/app"]
+  command: ["${repo}/target/fork-check/target/debug/fork-starter"]
 steps:
-  - wait text "Inicio"
+  - 'expect status "Count: 0"'
+  - click button "Increment"
+  - 'expect status "Count: 1"'
+  - press ctrl+k
+  - 'expect status "Count: 2"'

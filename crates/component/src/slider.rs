@@ -98,7 +98,7 @@ impl ThumbRing {
 pub struct Slider {
     state: Entity<SliderState>,
     axis: Axis,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     disabled: bool,
     accessibility_label: Option<SharedString>,
     reverse: bool,
@@ -112,7 +112,7 @@ impl Slider {
         Self {
             axis: Axis::Horizontal,
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             disabled: false,
             accessibility_label: None,
             reverse: false,

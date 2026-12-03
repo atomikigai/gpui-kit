@@ -51,7 +51,7 @@ where
 // MARK: SelectOptions (builder only — applied to SearchableListState during render)
 
 struct SelectOptions {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     icon: Option<Icon>,
     cleanable: bool,
@@ -71,7 +71,7 @@ struct SelectOptions {
 impl Default for SelectOptions {
     fn default() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             icon: None,
             cleanable: false,

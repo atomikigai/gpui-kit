@@ -44,7 +44,7 @@ impl ToolbarItem {
 #[derive(IntoElement)]
 pub struct ToolbarGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     label: Option<SharedString>,
     children: SmallVec<[ToolbarItem; 4]>,
@@ -54,7 +54,7 @@ impl ToolbarGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::Small,
             label: None,
             children: SmallVec::new(),
@@ -157,7 +157,7 @@ impl RenderOnce for ToolbarGroup {
 #[derive(IntoElement)]
 pub struct Toolbar {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     disabled: bool,
     items: SmallVec<[ToolbarItem; 4]>,
@@ -168,7 +168,7 @@ impl Toolbar {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::Small,
             disabled: false,
             items: SmallVec::new(),

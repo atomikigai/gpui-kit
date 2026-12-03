@@ -2,8 +2,8 @@ use std::{ops::Range, panic::Location};
 
 use gpui::{
     App, ElementId, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, StyledText,
-    Window, div, prelude::FluentBuilder, rems,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, StyledText, Window, div,
+    prelude::FluentBuilder, rems,
 };
 
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
@@ -60,7 +60,7 @@ impl From<SharedString> for HighlightsMatch {
 #[derive(IntoElement)]
 pub struct Label {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     label: SharedString,
     secondary: Option<SharedString>,
     masked: bool,

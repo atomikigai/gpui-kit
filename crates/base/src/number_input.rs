@@ -119,7 +119,7 @@ type ButtonDecorator = Box<dyn FnOnce(Button) -> Button>;
 /// An unstyled spinbutton root composed from the foundational [`InputBase`] frame.
 #[derive(IntoElement)]
 pub struct NumberInput {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     disabled: bool,
     state: Entity<InputState>,
@@ -138,14 +138,14 @@ pub struct NumberInput {
 /// without having to recreate the number input's fixed three-part structure.
 #[derive(IntoElement)]
 pub struct NumberInputText {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
 impl NumberInputText {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -182,7 +182,7 @@ impl RenderOnce for NumberInputText {
 impl NumberInput {
     pub fn new(state: &Entity<InputState>) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             disabled: false,
             state: state.clone(),

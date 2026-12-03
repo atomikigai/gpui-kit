@@ -44,7 +44,7 @@ pub struct TimeField {
     id: ElementId,
     state: Entity<TimeFieldState>,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     disabled: bool,
     invalid: bool,
 }
@@ -55,7 +55,7 @@ impl TimeField {
             id: ("time-field", state.entity_id()).into(),
             state: state.clone(),
             size: Size::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             disabled: false,
             invalid: false,
         }

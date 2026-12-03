@@ -22,7 +22,7 @@ type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut App)>;
 pub struct Switch {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: SwitchStyles,
     checked: bool,
     disabled: bool,
@@ -37,8 +37,8 @@ pub struct Switch {
 /// Semantic root styles supported by [`Switch`].
 #[derive(Default)]
 pub struct SwitchStyles {
-    checked: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl SwitchStyles {
@@ -59,7 +59,7 @@ impl SwitchStyles {
 #[derive(IntoElement)]
 pub struct SwitchTrack {
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: SwitchTrackStyles,
     checked: bool,
     disabled: bool,
@@ -69,8 +69,8 @@ pub struct SwitchTrack {
 /// Semantic styles supported by [`SwitchTrack`].
 #[derive(Default)]
 pub struct SwitchTrackStyles {
-    checked: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl SwitchTrackStyles {
@@ -91,7 +91,7 @@ impl SwitchTrack {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: SwitchTrackStyles::default(),
             checked: false,
             disabled: false,
@@ -158,7 +158,7 @@ impl RenderOnce for SwitchTrack {
 #[derive(IntoElement)]
 pub struct SwitchThumb {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     semantic_styles: SwitchThumbStyles,
     checked: bool,
     disabled: bool,
@@ -168,8 +168,8 @@ pub struct SwitchThumb {
 /// Semantic styles supported by [`SwitchThumb`].
 #[derive(Default)]
 pub struct SwitchThumbStyles {
-    checked: StyleRefinement,
-    disabled: StyleRefinement,
+    checked: crate::lazy_style::LazyStyle,
+    disabled: crate::lazy_style::LazyStyle,
 }
 
 impl SwitchThumbStyles {
@@ -190,7 +190,7 @@ impl SwitchThumb {
     pub fn new(checked: bool) -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: SwitchThumbStyles::default(),
             checked,
             disabled: false,
@@ -246,7 +246,7 @@ impl Switch {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             semantic_styles: SwitchStyles::default(),
             checked: false,
             disabled: false,

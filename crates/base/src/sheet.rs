@@ -3,8 +3,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
-    MouseButton, ParentElement, Pixels, RenderOnce, StyleRefinement, Styled, Window, anchored, div,
-    point, prelude::FluentBuilder as _, px,
+    MouseButton, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, anchored, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::{FocusTrapElement as _, StyledExt as _, actions::Cancel};
@@ -31,7 +32,7 @@ pub fn init(cx: &mut App) {
 #[derive(IntoElement)]
 pub struct Sheet {
     base: gpui::Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     focus: FocusHandle,
     overlay_interactive: bool,
     overlay_closable: bool,
@@ -40,13 +41,14 @@ pub struct Sheet {
     surface: Option<AnyElement>,
     request_close: CloseRequest,
     on_close: CloseHandler,
+    accessibility_label: Option<SharedString>,
 }
 
 impl Sheet {
     pub fn new(cx: &mut App) -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             focus: cx.focus_handle(),
             overlay_interactive: true,
             overlay_closable: true,
@@ -55,7 +57,14 @@ impl Sheet {
             surface: None,
             request_close: Rc::new(|_, _| {}),
             on_close: Rc::new(|_, _, _| {}),
+            accessibility_label: None,
         }
+    }
+
+    /// Names the sheet for assistive technology, usually its title.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     pub fn overlay(mut self, overlay: impl IntoElement) -> Self {
@@ -124,6 +133,13 @@ impl RenderOnce for Sheet {
             self.base
                 .id("sheet-host")
                 .test_support()
+                // A sheet traps focus until it closes: a modal dialog to
+                // assistive technology.
+                .role(Role::Dialog)
+                .when_some(self.accessibility_label, |this, label| {
+                    this.aria_label(label)
+                })
+                .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
                 .absolute()
                 .top_0()
                 .left_0()

@@ -1,7 +1,7 @@
 use gpui::Corners;
 use gpui::{
     Anchor, App, Context, Edges, ElementId, InteractiveElement as _, IntoElement, ParentElement,
-    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, prelude::FluentBuilder,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder,
 };
 use gpui_base::LogicalStyledExt as _;
 use rust_i18n::t;
@@ -26,7 +26,7 @@ const HALVES_GROUP: &str = "dropdown-button";
 #[derive(IntoElement)]
 pub struct DropdownButton {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     button: Option<Button>,
     menu:
         Option<Box<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static>>,
@@ -46,7 +46,7 @@ impl DropdownButton {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             button: None,
             menu: None,
             selected: false,

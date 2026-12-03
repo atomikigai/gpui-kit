@@ -82,7 +82,7 @@ impl From<SharedString> for FieldBuilder {
 pub struct Field {
     id: ElementId,
     props: FieldProps,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     label: Option<FieldBuilder>,
     label_indent: bool,
     description: Option<FieldBuilder>,
@@ -102,7 +102,7 @@ impl Field {
         Self {
             id: 0.into(),
             props: FieldProps::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             label: None,
             description: None,
             children: Vec::new(),

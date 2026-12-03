@@ -60,8 +60,8 @@ enum MarkerChild {
 #[derive(IntoElement)]
 pub struct Marker {
     id: Option<ElementId>,
-    style: StyleRefinement,
-    separator_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    separator_style: crate::lazy_style::LazyStyle,
     variant: MarkerVariant,
     alignment: Option<MarkerAlignment>,
     loading: bool,
@@ -76,8 +76,8 @@ impl Marker {
     pub fn new() -> Self {
         Self {
             id: None,
-            style: StyleRefinement::default(),
-            separator_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            separator_style: crate::lazy_style::LazyStyle::default(),
             variant: MarkerVariant::default(),
             alignment: None,
             loading: false,
@@ -150,7 +150,7 @@ impl Marker {
 
     /// Refine the decorative lines used by [`MarkerVariant::Separator`].
     pub fn separator_style(mut self, style: StyleRefinement) -> Self {
-        self.separator_style = style;
+        self.separator_style = style.into();
         self
     }
 
@@ -276,7 +276,7 @@ impl RenderOnce for Marker {
 /// A compact decorative icon slot inside a [`Marker`].
 #[derive(IntoElement)]
 pub struct MarkerIcon {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -284,7 +284,7 @@ impl MarkerIcon {
     /// Create an empty marker icon slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -323,7 +323,7 @@ impl RenderOnce for MarkerIcon {
 /// The independently styleable text or rich-content slot in a [`Marker`].
 #[derive(IntoElement)]
 pub struct MarkerContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     shimmer: bool,
     shimmer_style: ShimmerStyle,
     separator: bool,
@@ -340,7 +340,7 @@ impl MarkerContent {
     /// Create an empty marker content slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             shimmer: false,
             shimmer_style: ShimmerStyle::default(),
             separator: false,

@@ -41,7 +41,7 @@ const MIN_CELL_WIDTH: Pixels = px(100.);
 #[derive(IntoElement)]
 pub struct Table {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyChildElement>,
     size: Size,
     accessibility_label: Option<SharedString>,
@@ -51,7 +51,7 @@ impl Table {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             size: Size::default(),
             accessibility_label: None,
@@ -160,7 +160,7 @@ mod tests {
 #[derive(IntoElement)]
 pub struct TableHeader {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyChildElement>,
     size: Size,
 }
@@ -169,7 +169,7 @@ impl TableHeader {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             size: Size::default(),
         }
@@ -232,7 +232,7 @@ impl RenderOnce for TableHeader {
 #[derive(IntoElement)]
 pub struct TableBody {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyChildElement>,
     size: Size,
 }
@@ -241,7 +241,7 @@ impl TableBody {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             size: Size::default(),
         }
@@ -300,7 +300,7 @@ impl RenderOnce for TableBody {
 #[derive(IntoElement)]
 pub struct TableFooter {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyChildElement>,
     size: Size,
 }
@@ -309,7 +309,7 @@ impl TableFooter {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             size: Size::default(),
         }
@@ -374,7 +374,7 @@ impl RenderOnce for TableFooter {
 pub struct TableRow {
     id: Option<ElementId>,
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     hover_style: Option<Box<StyleRefinement>>,
     children: Vec<AnyChildElement>,
     size: Size,
@@ -385,7 +385,7 @@ impl TableRow {
         Self {
             id: None,
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             hover_style: None,
             children: Vec::new(),
             size: Size::default(),
@@ -465,7 +465,7 @@ impl RenderOnce for TableRow {
 #[derive(IntoElement)]
 pub struct TableHead {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     col_span: usize,
     align: TextAlign,
@@ -476,7 +476,7 @@ impl TableHead {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             col_span: 1,
             align: TextAlign::Left,
@@ -558,7 +558,7 @@ impl RenderOnce for TableHead {
 #[derive(IntoElement)]
 pub struct TableCell {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     col_span: usize,
     align: TextAlign,
@@ -569,7 +569,7 @@ impl TableCell {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             col_span: 1,
             align: TextAlign::Left,
@@ -651,7 +651,7 @@ impl RenderOnce for TableCell {
 #[derive(IntoElement)]
 pub struct TableCaption {
     ix: usize,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     size: Size,
 }
@@ -660,7 +660,7 @@ impl TableCaption {
     pub fn new() -> Self {
         Self {
             ix: 0,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             size: Size::default(),
         }

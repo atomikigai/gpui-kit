@@ -16,7 +16,7 @@ use crate::{
 #[derive(IntoElement)]
 pub struct Avatar {
     base: BaseAvatar,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     src: Option<ImageSource>,
     name: Option<SharedString>,
     short_name: SharedString,
@@ -28,7 +28,7 @@ impl Avatar {
     pub fn new() -> Self {
         Self {
             base: BaseAvatar::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             src: None,
             name: None,
             short_name: SharedString::default(),

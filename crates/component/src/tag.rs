@@ -122,7 +122,7 @@ impl TagVariant {
 /// Only support: Medium, Small
 #[derive(IntoElement)]
 pub struct Tag {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     variant: TagVariant,
     outline: bool,
     size: Size,
@@ -133,7 +133,7 @@ impl Tag {
     /// Create a new Tag.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             variant: TagVariant::default(),
             outline: false,
             size: Size::default(),

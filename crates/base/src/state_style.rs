@@ -7,12 +7,12 @@ use gpui::{Refineable as _, StyleRefinement, Styled, prelude::FluentBuilder};
 /// such as `when`, `when_some`, and `when_none`.
 #[derive(Default)]
 pub struct StateStyle {
-    refinement: StyleRefinement,
+    refinement: crate::lazy_style::LazyStyle,
 }
 
 impl StateStyle {
     pub(crate) fn into_refinement(self) -> StyleRefinement {
-        self.refinement
+        self.refinement.into_inner()
     }
 }
 
@@ -40,14 +40,17 @@ impl FluentBuilder for StateStyle {}
 ///
 /// Every control routes through this function so the ordering cannot drift
 /// apart between controls again.
-pub(crate) fn resolve_style<'a>(
+pub(crate) fn resolve_style<'a, S>(
     instance: &StyleRefinement,
-    active_states: impl IntoIterator<Item = &'a StyleRefinement>,
-) -> StyleRefinement {
+    active_states: impl IntoIterator<Item = &'a S>,
+) -> StyleRefinement
+where
+    S: std::borrow::Borrow<StyleRefinement> + 'a,
+{
     let mut style = StyleRefinement::default();
     style.refine(instance);
     for state in active_states {
-        style.refine(state);
+        style.refine(state.borrow());
     }
     style
 }
@@ -64,7 +67,7 @@ mod tests {
     fn instance_style_is_the_baseline_when_no_state_is_active() {
         let instance = state(|style| style.opacity(0.9));
 
-        let resolved = resolve_style(&instance, []);
+        let resolved = resolve_style(&instance, [] as [&StyleRefinement; 0]);
 
         assert_eq!(resolved.opacity, Some(0.9));
     }

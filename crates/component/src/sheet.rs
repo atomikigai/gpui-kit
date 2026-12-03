@@ -4,7 +4,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, ClickEvent, DefiniteLength, DismissEvent, Edges,
     EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
 };
 use gpui_base::{
     ElementExt as _, LayoutDirection, LogicalStyledExt as _, Sheet as BaseSheet,
@@ -64,10 +64,11 @@ pub struct Sheet {
     on_close: Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
     title: Option<AnyElement>,
     footer: Option<AnyElement>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     overlay: bool,
     overlay_closable: bool,
+    accessibility_label: Option<SharedString>,
 }
 
 impl Sheet {
@@ -81,12 +82,22 @@ impl Sheet {
             resizable: true,
             title: None,
             footer: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             overlay: true,
             overlay_closable: true,
+            accessibility_label: None,
             on_close: Rc::new(|_, _, _| {}),
         }
+    }
+
+    /// Names the sheet for assistive technology, usually its title text.
+    ///
+    /// The title is an arbitrary element, so it does not name the sheet by
+    /// itself.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     /// Sets the title of the sheet.
@@ -270,6 +281,9 @@ impl RenderOnce for Sheet {
         let surface = surface.text_selection_scope(selection_scope);
 
         BaseSheet::new(cx)
+            .when_some(self.accessibility_label, |this, label| {
+                this.accessibility_label(label)
+            })
             .top(frame_insets.top)
             .left(frame_insets.left)
             .w(size.width)

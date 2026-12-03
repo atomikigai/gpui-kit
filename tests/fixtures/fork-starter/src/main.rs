@@ -5,6 +5,7 @@ actions!(starter, [Increment, Quit]);
 
 struct Counter {
     count: u32,
+    focus_handle: FocusHandle,
 }
 
 impl Counter {
@@ -18,6 +19,7 @@ impl Render for Counter {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .key_context("Counter")
+            .track_focus(&self.focus_handle)
             .size_full()
             .items_center()
             .justify_center()
@@ -25,7 +27,13 @@ impl Render for Counter {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .on_action(cx.listener(|this, _: &Increment, _, cx| this.increment(cx)))
-            .child(format!("Count: {}", self.count))
+            .child(
+                div()
+                    .id("count")
+                    .role(Role::Status)
+                    .aria_label(format!("Count: {}", self.count))
+                    .child(format!("Count: {}", self.count)),
+            )
             .child(
                 Button::new("increment")
                     .label("Increment")
@@ -52,7 +60,13 @@ fn main() {
                 ..Default::default()
             },
             cx,
-            |_, cx| cx.new(|_| Counter { count: 0 }),
+            |window, cx| {
+                cx.new(|cx| {
+                    let focus_handle = cx.focus_handle();
+                    window.focus(&focus_handle, cx);
+                    Counter { count: 0, focus_handle }
+                })
+            },
         )
         .expect("open counter window");
         window.update(cx, |_, window, _| window.activate_window()).ok();

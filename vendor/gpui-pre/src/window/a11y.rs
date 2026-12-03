@@ -290,7 +290,8 @@ impl A11y {
         if parent_mutated && let Some(current) = self.nodes.current_node_mut() {
             let mut stripped = current.clone();
             stripped.set_children(Vec::new());
-            self.ops.push(A11yPrepaintOp::ReplaceCurrent { node: stripped });
+            self.ops
+                .push(A11yPrepaintOp::ReplaceCurrent { node: stripped });
         }
         self.nodes.pop();
         self.ops.push(A11yPrepaintOp::Pop);

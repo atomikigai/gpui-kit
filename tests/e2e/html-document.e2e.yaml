@@ -1,14 +1,22 @@
 schema_version: 2
 id: html-document
 adapter: desktop
-timeout_ms: 120000
+timeout_ms: 600000
 covers:
   - "crates/html/**"
   - "crates/kit/examples/html_document.rs"
+setup:
+  - run: ["cargo", "build", "-q", "-p", "gpui-kit", "--example", "html_document", "--no-default-features", "--features", "gpui-pre,component-core,html-document,x11"]
+    timeout_ms: 600000
 display:
   width: 1280
   height: 800
 launch:
-  command: ["${repo}/target/debug/app"]
+  command: ["${repo}/target/debug/examples/html_document"]
 steps:
-  - wait text "Inicio"
+  - expect button "Load image" [!disabled]
+  - click button "Load image"
+  - expect button "Block image"
+  - click button "Open delivery update"
+  - expect button "Open delivery update" [disabled]
+  - expect button "Block image"

@@ -21,6 +21,16 @@ gpui-kit             应用唯一需要依赖的 crate
 
 `gpui-kit` 会固定配套的 GPUI 版本并导出 GPUI、base、component 和 assets，Rust 应用只需声明这一个依赖。JavaScript 扩展宿主另行依赖 `gpui-shell`；它默认开启的 `components` feature 提供带样式的组件目录。
 
+## 本 Fork
+
+本 Fork 发布的 GPUI 已经打好性能、输入和无障碍补丁：只需一行依赖，无需 `[patch]` 表。
+
+```toml
+gpui-kit = { git = "https://github.com/atomikigai/gpui-kit.git", tag = "v0.13.0" }
+```
+
+补丁内容以及保证可复现的工具，见 [docs/FORK.md](docs/FORK.md)。
+
 ## 特性
 
 - **75+ 组件与原语**：覆盖表单、导航、浮层、数据展示、编辑、反馈和布局等场景，提供成熟交互与高效默认值。

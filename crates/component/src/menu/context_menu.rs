@@ -96,7 +96,7 @@ pub struct ContextMenu<E: ParentElement + Styled + Sized> {
     element: Option<E>,
     menu: Option<Rc<MenuBuilder>>,
     // This is not in use, just for style refinement forwarding.
-    _ignore_style: StyleRefinement,
+    _ignore_style: crate::lazy_style::LazyStyle,
     anchor: Anchor,
     keyboard: KeyboardTrigger,
 }
@@ -109,7 +109,7 @@ impl<E: ParentElement + Styled> ContextMenu<E> {
             element: Some(element),
             menu: None,
             anchor: Anchor::TopLeft,
-            _ignore_style: StyleRefinement::default(),
+            _ignore_style: crate::lazy_style::LazyStyle::default(),
             keyboard: KeyboardTrigger::default(),
         }
     }

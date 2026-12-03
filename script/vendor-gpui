@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Keep `vendor/` self-contained so the patched GPUI needs no `[patch]`.
+
+GPUI Kit carries patches to `gpui-pre`, `gpui-pre-linux`, `gpui-pre-wgpu` and
+`accesskit_unix`. A `[patch.crates-io]` table only applies in the workspace
+that declares it, so applications depending on this fork had to copy it. The
+fix is to vendor every crate of the family that depends on a patched crate
+and link them to each other with `path`, keeping the exact `version` so
+`cargo publish` still resolves the upstream crates. An application that
+depends on `gpui-kit` by git or path then builds the patched GPUI with no
+extra configuration.
+
+    script/vendor-gpui            # copy missing crates and rewrite manifests
+    script/vendor-gpui --check    # fail if a manifest is not linked
+
+Patched crates are never overwritten: only missing crates are copied from the
+local Cargo registry (run `cargo fetch` first).
+"""
+
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VENDOR = ROOT / "vendor"
+GPUI_VERSION = "0.3.15"
+
+# Crates whose sources carry GPUI Kit patches (see each CORTANA.md).
+PATCHED = {"gpui-pre": GPUI_VERSION, "gpui-pre-linux": GPUI_VERSION, "gpui-pre-wgpu": GPUI_VERSION, "accesskit_unix": "0.24.1"}
+# Unchanged crates vendored only because they depend on a patched crate.
+LINKED = {name: GPUI_VERSION for name in (
+    "gpui-pre-platform", "gpui-pre-apple", "gpui-pre-ios", "gpui-pre-macos", "gpui-pre-web", "gpui-pre-windows",
+)}
+FAMILY = {**PATCHED, **LINKED}
+
+SECTION = re.compile(r"^\[(?P<prefix>(?:target\.'[^']+'\.)?)(?P<table>dependencies|build-dependencies)\.(?P<alias>[A-Za-z0-9_-]+)\]\s*$")
+PACKAGE = re.compile(r'^package\s*=\s*"(?P<name>[^"]+)"')
+
+
+def registry_source(name: str, version: str) -> Path:
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    for index in sorted((home / "registry" / "src").glob("*")):
+        candidate = index / f"{name}-{version}"
+        if candidate.is_dir():
+            return candidate
+    sys.exit(f"{name} {version} is not in the Cargo registry; run `cargo fetch` first")
+
+
+def copy_missing() -> None:
+    for name, version in FAMILY.items():
+        target = VENDOR / name
+        if target.exists():
+            continue
+        if name in PATCHED:
+            sys.exit(f"patched crate vendor/{name} is missing; restore it from git")
+        shutil.copytree(registry_source(name, version), target, ignore=shutil.ignore_patterns(".cargo_vcs_info.json", "examples"))
+        print(f"vendored {name} {version}")
+
+
+def link(manifest: Path) -> list[str]:
+    """Add `path` to every normal/build dependency on a family crate."""
+    lines = manifest.read_text().splitlines()
+    out: list[str] = []
+    missing: list[str] = []
+    i = 0
+    while i < len(lines):
+        header = SECTION.match(lines[i])
+        if not header:
+            out.append(lines[i])
+            i += 1
+            continue
+        end = i + 1
+        while end < len(lines) and not lines[end].startswith("["):
+            end += 1
+        body = lines[i + 1:end]
+        package = next((m["name"] for m in map(PACKAGE.match, body) if m), header["alias"])
+        if package in FAMILY and not any(line.startswith("path ") for line in body):
+            missing.append(f"{manifest.relative_to(ROOT)}: {header['alias']} -> {package}")
+            body = [f'path = "../{package}"', *body]
+        out.extend([lines[i], *body])
+        i = end
+    if missing:
+        manifest.write_text("\n".join(out) + "\n")
+    return missing
+
+
+def main() -> None:
+    check = "--check" in sys.argv[1:]
+    if not check:
+        copy_missing()
+    unlinked = []
+    for name in FAMILY:
+        manifest = VENDOR / name / "Cargo.toml"
+        if not manifest.exists():
+            unlinked.append(f"vendor/{name} is missing")
+            continue
+        if check:
+            original = manifest.read_text()
+            found = link(manifest)
+            manifest.write_text(original)
+            unlinked += found
+        else:
+            for entry in link(manifest):
+                print(f"linked {entry}")
+    if check and unlinked:
+        sys.exit("vendor is not self-contained:\n  " + "\n  ".join(unlinked) + "\nrun script/vendor-gpui")
+    if check:
+        print(f"vendor is self-contained: {len(FAMILY)} crates linked by path")
+
+
+if __name__ == "__main__":
+    main()

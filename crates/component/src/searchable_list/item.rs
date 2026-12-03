@@ -18,7 +18,7 @@ use crate::{
 pub struct SearchableListItemElement {
     id: ElementId,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     /// Cursor/highlight background (overridden by `List` to the keyboard cursor row).
     selected: bool,
     /// Whether the trailing check icon is shown.
@@ -34,7 +34,7 @@ impl SearchableListItemElement {
         Self {
             id: ("searchable-list-item", ix).into(),
             size: Size::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             selected: false,
             checked: false,
             disabled: false,

@@ -2,10 +2,7 @@ use gpui::Corners;
 use gpui::InteractiveElement;
 use gpui::ParentElement;
 use gpui::{App, Axis, Edges, ElementId, IntoElement, Window};
-use gpui::{
-    RenderOnce, StatefulInteractiveElement as _, StyleRefinement, Styled, div,
-    prelude::FluentBuilder as _,
-};
+use gpui::{RenderOnce, StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _};
 use gpui_base::LogicalStyledExt as _;
 use std::{cell::Cell, rc::Rc};
 
@@ -18,7 +15,7 @@ use crate::{
 #[derive(IntoElement)]
 pub struct ButtonGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<Button>,
     pub(super) multiple: bool,
     pub(super) disabled: bool,
@@ -45,7 +42,7 @@ impl ButtonGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
             variant: None,
             size: None,

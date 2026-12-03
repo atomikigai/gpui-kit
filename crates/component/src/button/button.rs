@@ -228,7 +228,7 @@ pub struct Button {
     hover_group: Option<SharedString>,
     hover_group_held: bool,
     size: Size,
-    content_style: StyleRefinement,
+    content_style: Option<Box<StyleRefinement>>,
     icon_size: Option<Size>,
     compact: bool,
     tooltip: Option<(
@@ -282,7 +282,7 @@ impl Button {
             },
             border_edges: Edges::all(true),
             size: Size::Medium,
-            content_style: StyleRefinement::default(),
+            content_style: None,
             icon_size: None,
             tooltip: None,
             tooltip_placement: None,
@@ -322,7 +322,7 @@ impl Button {
     /// Presentation supplied by a styled compound control. Standalone buttons
     /// retain their normal size-derived content style.
     pub(crate) fn content_style(mut self, style: StyleRefinement, icon_size: Size) -> Self {
-        self.content_style = style;
+        self.content_style = Some(Box::new(style));
         self.icon_size = Some(icon_size);
         self
     }
@@ -818,7 +818,7 @@ impl RenderOnce for Button {
                 Size::Small => this.gap_1(),
                 _ => this.gap_2(),
             })
-            .refine_style(&self.content_style)
+            .when_some(self.content_style, |this, style| this.refine_style(&style))
             .when_some(icon, |this, icon| {
                 this.child(
                     icon.loading_icon(self.loading_icon)

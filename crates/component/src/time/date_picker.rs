@@ -541,7 +541,7 @@ impl DatePickerState {
 #[derive(IntoElement)]
 pub struct DatePicker {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     state: Entity<DatePickerState>,
     cleanable: bool,
     placeholder: Option<SharedString>,
@@ -604,7 +604,7 @@ impl DatePicker {
             cleanable: false,
             placeholder: None,
             size: Size::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             number_of_months: 1,
             presets: None,
             appearance: true,

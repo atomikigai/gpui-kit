@@ -104,7 +104,7 @@ impl PaginationState {
 pub struct Pagination {
     base: gpui::Stateful<gpui::Div>,
     state: PaginationState,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: SharedString,
     children: Vec<AnyElement>,
 }
@@ -114,7 +114,7 @@ impl Pagination {
         Self {
             base: div().id(id.into()),
             state,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: "Pagination".into(),
             children: Vec::new(),
         }

@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, ElementId, Empty, Hsla, InteractiveElement, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder as _, px, rems, transparent_white,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, rems, transparent_white,
 };
 
 use crate::{
@@ -59,7 +59,7 @@ impl AlertVariant {
 #[derive(IntoElement)]
 pub struct Alert {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     variant: AlertVariant,
     icon: Icon,
     title: Option<SharedString>,
@@ -75,7 +75,7 @@ impl Alert {
     pub fn new(id: impl Into<ElementId>, message: impl Into<Text>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             variant: AlertVariant::default(),
             icon: Icon::new(IconName::Info),
             title: None,

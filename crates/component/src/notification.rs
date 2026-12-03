@@ -117,7 +117,7 @@ pub struct Notification {
     ///
     /// None means the notification will be added to the end of the list.
     id: NotificationId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     type_: Option<NotificationType>,
     title: Option<SharedString>,
     message: Option<SharedString>,
@@ -177,7 +177,7 @@ impl Notification {
 
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             title: None,
             message: None,
             type_: None,

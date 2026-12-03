@@ -38,8 +38,9 @@ impl LinuxDispatcher {
             .and_then(|value| value.parse::<usize>().ok())
             .map(|count| count.max(MIN_THREADS))
             .unwrap_or_else(|| {
-                std::thread::available_parallelism()
-                    .map_or(MIN_THREADS, |i| i.get().clamp(MIN_THREADS, MAX_DEFAULT_THREADS))
+                std::thread::available_parallelism().map_or(MIN_THREADS, |i| {
+                    i.get().clamp(MIN_THREADS, MAX_DEFAULT_THREADS)
+                })
             });
 
         let mut background_threads = (0..thread_count)

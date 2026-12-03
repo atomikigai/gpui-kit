@@ -165,7 +165,7 @@ impl Render for OtpState {
 pub struct OtpInput {
     state: Entity<OtpState>,
     disabled: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -174,7 +174,7 @@ impl OtpInput {
         Self {
             state: state.clone(),
             disabled: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: vec![],
         }
     }

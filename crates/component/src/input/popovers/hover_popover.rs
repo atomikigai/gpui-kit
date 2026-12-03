@@ -68,7 +68,7 @@ impl Render for HoverPopover {
 
 pub(crate) struct Popover {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     editor: Entity<EditorState>,
     range: Range<usize>,
     content_builder: Box<dyn Fn(&mut Window, &mut App) -> AnyElement>,
@@ -95,7 +95,7 @@ impl Popover {
             id: id.into(),
             editor,
             range,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             content_builder: Box::new(move |window, cx| (f)(window, cx).into_any_element()),
         }
     }

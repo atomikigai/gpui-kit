@@ -29,7 +29,7 @@ pub struct NumberInput {
     disabled: bool,
     accessibility_label: Option<SharedString>,
     stepper: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 
 impl NumberInput {
@@ -46,7 +46,7 @@ impl NumberInput {
             disabled: false,
             accessibility_label: None,
             stepper: true,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 

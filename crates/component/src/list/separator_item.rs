@@ -1,17 +1,17 @@
-use gpui::{AnyElement, ParentElement, RenderOnce, StyleRefinement};
+use gpui::{AnyElement, ParentElement, RenderOnce};
 use smallvec::SmallVec;
 
 use crate::{Selectable, StyledExt, list::ListItem};
 
 pub struct ListSeparatorItem {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 2]>,
 }
 
 impl ListSeparatorItem {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
         }
     }

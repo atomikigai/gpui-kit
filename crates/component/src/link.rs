@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, div,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, div,
 };
 
 use crate::{ActiveTheme as _, StyledExt};
@@ -9,7 +9,7 @@ use crate::{ActiveTheme as _, StyledExt};
 #[derive(IntoElement)]
 pub struct Link {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     href: Option<SharedString>,
     disabled: bool,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>>,
@@ -21,7 +21,7 @@ impl Link {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             href: None,
             on_click: None,
             disabled: false,

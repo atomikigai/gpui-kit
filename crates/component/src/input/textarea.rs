@@ -16,7 +16,7 @@ pub struct Textarea {
     token_click_listener: Option<gpui_base::input::InlineTokenClickListener>,
     token_hover_listener: Option<gpui_base::input::InlineTokenHoverListener>,
     state: Entity<TextareaState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     height: Option<DefiniteLength>,
     appearance: bool,
@@ -70,7 +70,7 @@ impl Textarea {
     pub fn new(state: &Entity<TextareaState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             height: None,
             appearance: true,

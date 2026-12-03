@@ -36,7 +36,7 @@ use crate::{
 #[derive(IntoElement)]
 pub struct InputGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     control: Option<Input>,
     addons: Vec<InputGroupAddon>,
     size: Size,
@@ -51,7 +51,7 @@ impl InputGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             control: None,
             addons: Vec::new(),
             size: Size::default(),
@@ -353,7 +353,7 @@ pub enum InputGroupAddonAlignment {
 pub struct InputGroupAddon {
     id: ElementId,
     alignment: InputGroupAddonAlignment,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -362,7 +362,7 @@ impl InputGroupAddon {
         Self {
             id: id.into(),
             alignment: InputGroupAddonAlignment::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -484,7 +484,7 @@ impl From<Textarea> for InputGroupControl {
 pub struct InputGroupButton {
     button: Button,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 
 impl InputGroupButton {
@@ -492,7 +492,7 @@ impl InputGroupButton {
         Self {
             button: Button::new(id).ghost(),
             size: Size::XSmall,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 
@@ -689,7 +689,7 @@ impl RenderOnce for InputGroupButton {
 /// Muted helper text, optionally combined with icons, inside an input group.
 #[derive(IntoElement, Default)]
 pub struct InputGroupText {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 

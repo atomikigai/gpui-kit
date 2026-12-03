@@ -15,14 +15,14 @@ use crate::{StyledExt as _, v_flex};
 /// ```
 #[derive(IntoElement)]
 pub struct DialogHeader {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
 impl DialogHeader {
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }

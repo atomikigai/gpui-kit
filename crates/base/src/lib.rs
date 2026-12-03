@@ -57,6 +57,7 @@ mod hover_card;
 mod index_path;
 pub mod input;
 mod layout_direction;
+mod lazy_style;
 #[cfg(feature = "full")]
 mod link;
 mod list_settings;

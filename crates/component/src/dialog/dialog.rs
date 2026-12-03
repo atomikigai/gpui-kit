@@ -335,7 +335,7 @@ pub(crate) struct DialogMotion {
 #[derive(IntoElement)]
 pub struct Dialog {
     base: Option<BaseDialogRoot>,
-    pub(crate) style: StyleRefinement,
+    pub(crate) style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     trigger: Option<AnyElement>,
     title: Option<AnyElement>,
@@ -405,7 +405,7 @@ impl Dialog {
         Self {
             base: Some(BaseDialogRoot::Dialog(gpui_base::Dialog::new(cx))),
             focus_handle: cx.focus_handle(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             trigger: None,
             title: None,
             accessible_title: None,
@@ -448,6 +448,17 @@ impl Dialog {
     pub fn title(mut self, title: impl IntoElement + 'static) -> Self {
         self.accessible_title = plain_text(&title);
         self.title = Some(title.into_any_element());
+        self
+    }
+
+    /// Names the dialog for assistive technology.
+    ///
+    /// [`Dialog::title`] names it already when the title is plain text. Use
+    /// this when the title is an element, or is drawn in the content with a
+    /// [`DialogTitle`](crate::dialog::DialogTitle): an unnamed dialog is
+    /// announced without saying what it is for.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessible_title = Some(label.into());
         self
     }
 
@@ -660,6 +671,9 @@ impl Dialog {
         let style = self.style.clone();
         let props = self.props.clone();
         let button_props = self.button_props.clone();
+        // The opened dialog is built anew: carry over what names it.
+        let accessible_title = self.accessible_title.clone();
+        let accessible_description = self.accessible_description.clone();
 
         gpui_base::DialogTrigger::new(trigger)
             .on_open(move |window, cx| {
@@ -667,7 +681,11 @@ impl Dialog {
                 let style = style.clone();
                 let props = props.clone();
                 let button_props = button_props.clone();
-                window.open_dialog(cx, move |dialog, _, _| {
+                let accessible_title = accessible_title.clone();
+                let accessible_description = accessible_description.clone();
+                window.open_dialog(cx, move |mut dialog, _, _| {
+                    dialog.accessible_title = accessible_title.clone();
+                    dialog.accessible_description = accessible_description.clone();
                     dialog
                         .refine_style(&style)
                         .button_props(button_props.clone())

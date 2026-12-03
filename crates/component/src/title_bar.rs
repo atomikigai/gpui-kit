@@ -11,9 +11,9 @@ use gpui::Subscription;
 use gpui::{
     AnyElement, App, Background, ClickEvent, Context, Corners, Decorations, DefiniteLength, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Rgba,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, TitlebarOptions,
-    Window, WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px, rems, rgb, white,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, TitlebarOptions, Window,
+    WindowButton, WindowButtonLayout, WindowControlArea, WindowOptions, div, linear_color_stop,
+    linear_gradient, prelude::FluentBuilder as _, px, rems, rgb, white,
 };
 use gpui_base::TestSupportExt as _;
 use smallvec::SmallVec;
@@ -46,7 +46,7 @@ fn default_title_bar_background(title_bar: Hsla, background: Hsla) -> Background
 /// We can put some elements inside the title bar.
 #[derive(IntoElement)]
 pub struct TitleBar {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: SmallVec<[AnyElement; 1]>,
     on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
     cortana_labels: Option<WindowControlLabels>,
@@ -81,7 +81,7 @@ impl TitleBar {
     /// Create a new TitleBar.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: SmallVec::new(),
             on_close_window: None,
             cortana_labels: None,
@@ -157,6 +157,17 @@ enum ControlIcon {
     Close {
         on_close_window: Option<Rc<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>>,
     },
+}
+
+impl ControlIcon {
+    fn accessibility_name(&self) -> &'static str {
+        match self {
+            Self::Minimize => "Minimize",
+            Self::Restore => "Restore",
+            Self::Maximize => "Maximize",
+            Self::Close { .. } => "Close",
+        }
+    }
 }
 
 fn window_button_layout(_cx: &App) -> WindowButtonLayout {
@@ -340,7 +351,14 @@ impl RenderOnce for WindowControl {
             .rounded_tl(self.corner_radii.top_left)
             .rounded_tr(self.corner_radii.top_right)
             .text_color(foreground)
-            .when_some(self.cortana_label, |button, label| button.labeled(label))
+            // Icon-only: name the control so screen readers and UI tests can
+            // reach it.
+            .map(|button| match self.cortana_label {
+                Some(label) => button.labeled(label),
+                None => button
+                    .role(Role::Button)
+                    .aria_label(icon.accessibility_name()),
+            })
             .hover(|style| style.bg(hover_bg).text_color(hover_fg))
             .active(|style| style.bg(active_bg).text_color(hover_fg))
             .when(is_windows, |this| {

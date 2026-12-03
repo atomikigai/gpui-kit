@@ -1,14 +1,11 @@
 use crate::{ActiveTheme, StyledExt};
-use gpui::{
-    Animation, AnimationExt, IntoElement, RenderOnce, StyleRefinement, Styled, bounce, div,
-    ease_in_out,
-};
+use gpui::{Animation, AnimationExt, IntoElement, RenderOnce, Styled, bounce, div, ease_in_out};
 use instant::Duration;
 
 /// A skeleton loading placeholder element.
 #[derive(IntoElement)]
 pub struct Skeleton {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     secondary: bool,
 }
 
@@ -16,7 +13,7 @@ impl Skeleton {
     /// Create a new Skeleton element.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             secondary: false,
         }
     }

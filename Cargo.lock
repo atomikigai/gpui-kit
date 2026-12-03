@@ -414,7 +414,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app_assets"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "gpui-kit",
@@ -2467,7 +2467,7 @@ checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
 
 [[package]]
 name = "dialog_overlay"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -2924,7 +2924,7 @@ dependencies = [
 
 [[package]]
 name = "example-brush"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-component-story",
  "gpui-kit",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "example-dock"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "gpui-component-story",
@@ -2944,7 +2944,7 @@ dependencies = [
 
 [[package]]
 name = "example-editor"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "autocorrect",
  "color-lsp",
@@ -2959,7 +2959,7 @@ dependencies = [
 
 [[package]]
 name = "example-html"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-component-story",
  "gpui-kit",
@@ -2967,7 +2967,7 @@ dependencies = [
 
 [[package]]
 name = "example-large-text"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-component-story",
  "gpui-kit",
@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "example-markdown"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-component-story",
  "gpui-kit",
@@ -2992,7 +2992,7 @@ dependencies = [
 
 [[package]]
 name = "example-stream-markdown"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-component-story",
  "gpui-kit",
@@ -3002,14 +3002,14 @@ dependencies = [
 
 [[package]]
 name = "example-syntect"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
 
 [[package]]
 name = "example-tig"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -3199,7 +3199,7 @@ checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "focus_trap"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -3308,7 +3308,7 @@ dependencies = [
 
 [[package]]
 name = "fps_monitor"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-fps",
  "gpui-kit",
@@ -3826,7 +3826,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -3838,7 +3838,7 @@ dependencies = [
  "gpui-base",
  "gpui-fast",
  "gpui-fast-platform",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-macros",
  "gpui-pre-platform",
  "gpui-pre-reqwest-client",
@@ -3876,12 +3876,12 @@ dependencies = [
 
 [[package]]
 name = "gpui-base-examples"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-base",
  "gpui-fast",
  "gpui-fast-platform",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-platform",
  "gpui-pre-reqwest-client",
  "jiff",
@@ -3890,14 +3890,14 @@ dependencies = [
 
 [[package]]
 name = "gpui-base-examples-wasm"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
  "gpui-base",
  "gpui-fast",
  "gpui-fast-platform",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-platform",
  "gpui-pre-reqwest-client",
  "jiff",
@@ -3909,7 +3909,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3921,7 +3921,7 @@ dependencies = [
  "gpui-component-macros",
  "gpui-fast",
  "gpui-kit-assets",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-macros",
  "gpui-pre-sum-tree",
  "indoc",
@@ -4001,7 +4001,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-macros"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
@@ -4011,7 +4011,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-story"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4042,7 +4042,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-story-web"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
@@ -4280,7 +4280,7 @@ dependencies = [
  "gpui-fast-web",
  "gpui-fast-wgpu",
  "gpui-fast-windows",
- "gpui-pre-ios",
+ "gpui-pre-ios 0.3.15 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -4390,11 +4390,11 @@ dependencies = [
 
 [[package]]
 name = "gpui-fps"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "core-graphics 0.24.0",
  "gpui-fast",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "libc",
  "objc2-core-foundation",
  "objc2-io-kit",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -4416,23 +4416,24 @@ dependencies = [
  "gpui-fast-web",
  "gpui-kit-assets",
  "gpui-kit-html",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-macros",
  "gpui-pre-platform",
  "gpui-pre-web",
  "jiff",
  "lsp-types 0.97.0",
  "serde_json",
+ "ureq",
 ]
 
 [[package]]
 name = "gpui-kit-assets"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "gpui-fast",
  "gpui-fast-platform",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-platform",
  "gpui-pre-reqwest",
  "log",
@@ -4443,13 +4444,13 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-html"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "cosmic-text",
  "data-url",
  "futures",
  "gpui-fast",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "html5ever 0.40.1",
  "image",
  "markup5ever 0.40.0",
@@ -4468,7 +4469,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-recipes"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -4546,6 +4547,109 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui-pre"
+version = "0.3.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "933811cd383807da1024c6804f7edc070075d2459c36b2f6981e159f11407086"
+dependencies = [
+ "accesskit 0.25.2",
+ "anyhow",
+ "async-channel",
+ "async-task",
+ "backtrace",
+ "bitflags 2.13.1",
+ "chrono",
+ "derive_more",
+ "etagere",
+ "futures",
+ "getrandom 0.3.4",
+ "gpui-pre-collections",
+ "gpui-pre-http-client",
+ "gpui-pre-macros",
+ "gpui-pre-refineable",
+ "gpui-pre-scheduler",
+ "gpui-pre-shared-string",
+ "gpui-pre-sum-tree",
+ "gpui-pre-util",
+ "heapless",
+ "icu_segmenter",
+ "image",
+ "inventory",
+ "itertools 0.14.0",
+ "libc",
+ "log",
+ "lyon_path",
+ "num_cpus",
+ "objc2-core-foundation",
+ "objc2-core-video",
+ "parking",
+ "parking_lot",
+ "pin-project",
+ "pollster 0.4.0",
+ "profiling",
+ "rand 0.9.5",
+ "raw-window-handle",
+ "regex",
+ "resvg",
+ "schemars",
+ "seahash",
+ "serde",
+ "serde_json",
+ "slotmap",
+ "smallvec",
+ "spin 0.10.1",
+ "strum",
+ "taffy",
+ "thiserror 2.0.20",
+ "tiny-skia-path",
+ "ttf-parser",
+ "unicode-segmentation",
+ "url",
+ "usvg",
+ "uuid",
+ "waker-fn",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "gpui-pre-apple"
+version = "0.3.15"
+dependencies = [
+ "anyhow",
+ "async-task",
+ "block2 0.6.2",
+ "cbindgen",
+ "core-foundation 0.10.1",
+ "core-foundation-sys 0.8.7",
+ "core-graphics 0.24.0",
+ "core-text",
+ "dispatch2",
+ "etagere",
+ "futures",
+ "gpui-pre 0.3.15",
+ "gpui-pre-collections",
+ "gpui-pre-util",
+ "image",
+ "libc",
+ "log",
+ "mach2 0.6.0",
+ "objc2 0.6.4",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-text",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "objc2-security",
+ "parking_lot",
+ "pathfinder_geometry",
+ "smallvec",
+ "thiserror 2.0.20",
+ "zed-font-kit",
+]
+
+[[package]]
 name = "gpui-pre-apple"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4562,7 +4666,7 @@ dependencies = [
  "dispatch2",
  "etagere",
  "futures",
- "gpui-pre",
+ "gpui-pre 0.3.15 (registry+https://github.com/rust-lang/crates.io-index)",
  "gpui-pre-collections",
  "gpui-pre-util",
  "image",
@@ -4653,14 +4757,34 @@ dependencies = [
 [[package]]
 name = "gpui-pre-ios"
 version = "0.3.15"
+dependencies = [
+ "anyhow",
+ "block2 0.6.2",
+ "futures",
+ "gpui-pre 0.3.15",
+ "gpui-pre-apple 0.3.15",
+ "log",
+ "objc2 0.6.4",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "objc2-ui-kit",
+ "parking_lot",
+ "raw-window-handle",
+ "uuid",
+]
+
+[[package]]
+name = "gpui-pre-ios"
+version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28afeb9c3e8c823b0ce74c05a62464d9650d7061ba740e5ef738354de8315f69"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
  "futures",
- "gpui-pre",
- "gpui-pre-apple",
+ "gpui-pre 0.3.15 (registry+https://github.com/rust-lang/crates.io-index)",
+ "gpui-pre-apple 0.3.15 (registry+https://github.com/rust-lang/crates.io-index)",
  "log",
  "objc2 0.6.4",
  "objc2-core-foundation",
@@ -4686,7 +4810,7 @@ dependencies = [
  "calloop-wayland-source",
  "filedescriptor",
  "futures",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-collections",
  "gpui-pre-http-client",
  "gpui-pre-util",
@@ -4718,8 +4842,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-macos"
 version = "0.3.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2549aa2c7e494f6ddf9338c2773756aab7dc1770b3c13cb7e017a48c9e240d70"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_macos 0.27.2",
@@ -4732,8 +4854,8 @@ dependencies = [
  "dispatch2",
  "foreign-types",
  "futures",
- "gpui-pre",
- "gpui-pre-apple",
+ "gpui-pre 0.3.15",
+ "gpui-pre-apple 0.3.15",
  "gpui-pre-collections",
  "gpui-pre-scheduler",
  "gpui-pre-util",
@@ -4772,13 +4894,11 @@ dependencies = [
 [[package]]
 name = "gpui-pre-platform"
 version = "0.3.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93bfbabea713b3ff803d9e924f7d681533ba81624aab8b45046aefca5bc8af41"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
- "gpui-pre",
- "gpui-pre-ios",
+ "gpui-pre 0.3.15",
+ "gpui-pre-ios 0.3.15",
  "gpui-pre-linux",
  "gpui-pre-macos",
  "gpui-pre-web",
@@ -4918,14 +5038,12 @@ dependencies = [
 [[package]]
 name = "gpui-pre-web"
 version = "0.3.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "783412df5ac80b51280852095362bd50fb02147e97090d319d6f9e347f56c2c7"
 dependencies = [
  "anyhow",
  "async-channel",
  "console_error_panic_hook",
  "futures",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-http-client",
  "gpui-pre-scheduler",
  "gpui-pre-wgpu",
@@ -4953,7 +5071,7 @@ dependencies = [
  "bytemuck",
  "cosmic-text",
  "etagere",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-collections",
  "gpui-pre-util",
  "image",
@@ -4975,8 +5093,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0613af77cece0b3ed9086a77a4f799010ff9f0ce2be32766e5eea738a7c1858"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_windows 0.35.2",
@@ -4984,7 +5100,7 @@ dependencies = [
  "dunce",
  "etagere",
  "futures",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-collections",
  "gpui-pre-scheduler",
  "gpui-pre-util",
@@ -5020,7 +5136,7 @@ checksum = "59b763457f77f231e128f9cd5d29b34a41905f13b6ea8293e4763b479f5b156c"
 
 [[package]]
 name = "gpui-shell"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -5033,7 +5149,7 @@ dependencies = [
  "gpui-fast-platform",
  "gpui-fps",
  "gpui-kit",
- "gpui-pre",
+ "gpui-pre 0.3.15",
  "gpui-pre-platform",
  "gpui-pre-reqwest",
  "gpui-webview",
@@ -5062,7 +5178,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-webview"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "gdkx11",
@@ -5295,7 +5411,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hello_world"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -5795,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "input"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -6389,7 +6505,7 @@ dependencies = [
 
 [[package]]
 name = "markdown_table"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -9674,7 +9790,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sidebar"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -9875,7 +9991,7 @@ dependencies = [
 
 [[package]]
 name = "speech"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "cpal",
  "gpui-kit",
@@ -10222,7 +10338,7 @@ dependencies = [
 
 [[package]]
 name = "system_monitor"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "battery",
  "core-foundation 0.10.1",
@@ -10235,7 +10351,7 @@ dependencies = [
 
 [[package]]
 name = "table_in_scrollable"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -10351,7 +10467,7 @@ dependencies = [
 
 [[package]]
 name = "text_max_lines"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
  "gpui-pre-reqwest-client",
@@ -10359,7 +10475,7 @@ dependencies = [
 
 [[package]]
 name = "text_selection"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -10706,14 +10822,14 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
 name = "tooltip_top_edge"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
 
 [[package]]
 name = "touch_selection"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -11908,7 +12024,7 @@ dependencies = [
 
 [[package]]
 name = "webview"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
  "gpui-webview",
@@ -12180,7 +12296,7 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "window_title"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "gpui-kit",
 ]

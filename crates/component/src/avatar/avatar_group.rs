@@ -10,7 +10,7 @@ use crate::{ActiveTheme, Sizable, Size, StyledExt as _, avatar::Avatar};
 #[derive(IntoElement)]
 pub struct AvatarGroup {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     avatars: Vec<Avatar>,
     size: Size,
     limit: usize,
@@ -22,7 +22,7 @@ impl AvatarGroup {
     pub fn new() -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             avatars: Vec::new(),
             size: Size::default(),
             limit: 3,

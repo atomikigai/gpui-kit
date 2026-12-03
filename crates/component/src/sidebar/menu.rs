@@ -156,7 +156,7 @@ fn navigate_menu(
 /// Menu for the [`super::Sidebar`]
 #[derive(Clone)]
 pub struct SidebarMenu {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     collapsed: bool,
     items: Vec<SidebarMenuItem>,
 }
@@ -165,7 +165,7 @@ impl SidebarMenu {
     /// Create a new SidebarMenu
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             items: Vec::new(),
             collapsed: false,
         }
@@ -287,8 +287,8 @@ pub struct SidebarMenuItem {
     icon: Option<Icon>,
     label: SharedString,
     accessibility_label: Option<SharedString>,
-    label_style: StyleRefinement,
-    style: StyleRefinement,
+    label_style: crate::lazy_style::LazyStyle,
+    style: crate::lazy_style::LazyStyle,
     handler: ItemClick,
     active: bool,
     default_open: bool,
@@ -308,8 +308,8 @@ impl SidebarMenuItem {
             icon: None,
             label: label.into(),
             accessibility_label: None,
-            label_style: StyleRefinement::default(),
-            style: StyleRefinement::default(),
+            label_style: crate::lazy_style::LazyStyle::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             handler: Rc::new(|_, _, _| {}),
             active: false,
             collapsed: false,
@@ -331,7 +331,7 @@ impl SidebarMenuItem {
 
     /// Set the style for the label
     pub fn label_style(mut self, style: StyleRefinement) -> Self {
-        self.label_style = style;
+        self.label_style = style.into();
         self
     }
 

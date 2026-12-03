@@ -837,7 +837,7 @@ where
 #[derive(IntoElement)]
 pub struct List<D: ListDelegate + 'static> {
     state: Entity<ListState<D>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     options: ListOptions,
 }
 
@@ -849,7 +849,7 @@ where
     pub fn new(state: &Entity<ListState<D>>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             options: ListOptions::default(),
         }
     }

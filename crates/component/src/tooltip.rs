@@ -38,7 +38,7 @@ enum TooltipContext {
 /// A Tooltip element that can display text or custom content,
 /// with optional key binding information.
 pub struct Tooltip {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     content: TooltipContext,
     key_binding: Option<Kbd>,
     action: Option<(Box<dyn Action>, Option<SharedString>)>,
@@ -48,7 +48,7 @@ impl Tooltip {
     /// Create a Tooltip with a text content.
     pub fn new(text: impl Into<Text>) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             content: TooltipContext::Text(text.into()),
             key_binding: None,
             action: None,
@@ -62,7 +62,7 @@ impl Tooltip {
         F: Fn(&mut Window, &mut App) -> E + 'static,
     {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             key_binding: None,
             action: None,
             content: TooltipContext::Element(Box::new(move |window, cx| {

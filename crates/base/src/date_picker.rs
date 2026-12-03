@@ -23,7 +23,7 @@ pub struct DatePicker {
     open: bool,
     disabled: bool,
     focus_handle: FocusHandle,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
     on_open_change: Option<OpenChange>,
 }
@@ -35,7 +35,7 @@ impl DatePicker {
             open: false,
             disabled: false,
             focus_handle: focus_handle.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: vec![],
             on_open_change: None,
         }

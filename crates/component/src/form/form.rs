@@ -13,7 +13,7 @@ use crate::{
 /// A form element that contains multiple form fields.
 #[derive(IntoElement)]
 pub struct Form {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     fields: Vec<Field>,
     footer: Option<AnyElement>,
     props: FieldProps,
@@ -29,7 +29,7 @@ impl Form {
     /// Creates a single-column form with labels above their controls.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             props: FieldProps::default(),
             fields: Vec::new(),
             footer: None,

@@ -578,16 +578,26 @@ impl CalendarItemState {
 pub struct CalendarItem {
     base: crate::ObservedElement<gpui::Stateful<gpui::Div>>,
     state: CalendarItemState,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
 impl CalendarItem {
     fn new(id: impl Into<ElementId>, state: CalendarItemState) -> Self {
         Self {
-            base: div().id(id.into()).test_support(),
+            // A day, month or year is a pressable choice. A presentation can
+            // still assign another role; without one the item would be left
+            // out of the accessibility tree, label and all.
+            base: div()
+                .id(id.into())
+                .test_support()
+                .role(match state.kind() {
+                    CalendarItemKind::Weekday => gpui::Role::ColumnHeader,
+                    _ => gpui::Role::Button,
+                })
+                .aria_selected(state.is_active()),
             state,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: vec![],
         }
     }
@@ -648,7 +658,7 @@ pub struct Calendar {
     state: Entity<CalendarState>,
     number_of_months: usize,
     first_day_of_week: Weekday,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     item: ItemRenderer,
     label: Labeler,
 }
@@ -660,7 +670,7 @@ impl Calendar {
             state: state.clone(),
             number_of_months: 1,
             first_day_of_week: Weekday::Sunday,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             item: Rc::new(|item, _, _, _| item.into_any_element()),
             label: Rc::new(|kind, value| match kind {
                 CalendarItemKind::Previous => "‹".into(),
@@ -731,8 +741,13 @@ impl RenderOnce for Calendar {
                     view.is_month()
                         || (view.is_year() && !self.state.read(cx).has_prev_year_page()),
                 );
-                let mut item =
-                    CalendarItem::new("calendar-prev", st).with_label((self.label)(st.kind(), 0));
+                let mut item = CalendarItem::new("calendar-prev", st)
+                    .with_label((self.label)(st.kind(), 0))
+                    .aria_label(if view.is_day() {
+                        "Previous month"
+                    } else {
+                        "Previous years"
+                    });
                 if !st.is_disabled() {
                     let entity = self.state.clone();
                     item = item.on_click(move |_, _window, cx| {
@@ -800,8 +815,13 @@ impl RenderOnce for Calendar {
             let st = CalendarItemState::new(CalendarItemKind::Next).disabled(
                 view.is_month() || (view.is_year() && !self.state.read(cx).has_next_year_page()),
             );
-            let mut item =
-                CalendarItem::new("calendar-next", st).with_label((self.label)(st.kind(), 0));
+            let mut item = CalendarItem::new("calendar-next", st)
+                .with_label((self.label)(st.kind(), 0))
+                .aria_label(if view.is_day() {
+                    "Next month"
+                } else {
+                    "Next years"
+                });
             if !st.is_disabled() {
                 let entity = self.state.clone();
                 item = item.on_click(move |_, _, cx| {

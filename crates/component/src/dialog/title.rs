@@ -10,7 +10,7 @@ use crate::StyledExt as _;
 #[derive(IntoElement)]
 pub struct DialogTitle {
     base: BaseDialogTitle,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -18,7 +18,7 @@ impl DialogTitle {
     pub fn new() -> Self {
         Self {
             base: BaseDialogTitle::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: vec![],
         }
     }

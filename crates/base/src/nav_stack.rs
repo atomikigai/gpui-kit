@@ -295,7 +295,7 @@ type ItemRenderer = Rc<dyn Fn(NavPage, &mut Window, &mut App) -> AnyElement>;
 #[derive(IntoElement)]
 pub struct NavStack {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     state: Entity<NavStackState>,
     transition: Option<Transition>,
     render_item: Option<ItemRenderer>,
@@ -305,7 +305,7 @@ impl NavStack {
     pub fn new(state: &Entity<NavStackState>) -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             state: state.clone(),
             transition: None,
             render_item: None,
@@ -463,7 +463,7 @@ fn page_id(view: &AnyView) -> ElementId {
 #[derive(IntoElement)]
 pub struct NavPage {
     base: Div,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     view: AnyView,
     index: usize,
     phase: PresencePhase,
@@ -481,7 +481,7 @@ impl NavPage {
     ) -> Self {
         Self {
             base: div(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             view,
             index,
             phase,

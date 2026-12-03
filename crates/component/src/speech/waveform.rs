@@ -68,7 +68,7 @@ pub struct SpeechWaveform {
     state: Entity<SpeechState>,
     size: Size,
     appearance: Appearance,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 
 impl SpeechWaveform {
@@ -78,7 +78,7 @@ impl SpeechWaveform {
             state: state.clone(),
             size: Size::default(),
             appearance: Appearance::default(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 

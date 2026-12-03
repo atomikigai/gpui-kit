@@ -34,7 +34,7 @@ pub(crate) type ChangeHandler = Rc<dyn Fn(bool, &ClickEvent, &mut Window, &mut A
 pub struct RadioGroup {
     id: ElementId,
     base: Stateful<Div>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     axis: Axis,
     children: SmallVec<[AnyElement; 4]>,
 }
@@ -45,7 +45,7 @@ impl RadioGroup {
         Self {
             base: div().id(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             axis: Axis::Vertical,
             children: SmallVec::new(),
         }

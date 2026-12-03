@@ -12,7 +12,7 @@ use crate::{ActiveTheme as _, StyledExt as _, v_flex};
 /// regardless of builder call order.
 #[derive(IntoElement)]
 pub struct Empty {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     header: Option<EmptyHeader>,
     content: Option<EmptyContent>,
     children: Vec<AnyElement>,
@@ -22,7 +22,7 @@ impl Empty {
     /// Create an empty state without a background or visible border.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             header: None,
             content: None,
             children: Vec::new(),
@@ -87,7 +87,7 @@ impl RenderOnce for Empty {
 /// Each slot is optional. Replacing one slot leaves the other slots intact.
 #[derive(IntoElement)]
 pub struct EmptyHeader {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     media: Option<EmptyMedia>,
     title: Option<EmptyTitle>,
     description: Option<EmptyDescription>,
@@ -97,7 +97,7 @@ impl EmptyHeader {
     /// Create a centered header with a maximum width of 24 rem.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             media: None,
             title: None,
             description: None,
@@ -165,7 +165,7 @@ pub enum EmptyMediaVariant {
 /// A media slot accepting icons, images, avatars, and custom elements.
 #[derive(IntoElement)]
 pub struct EmptyMedia {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     variant: EmptyMediaVariant,
     children: Vec<AnyElement>,
 }
@@ -174,7 +174,7 @@ impl EmptyMedia {
     /// Create an unframed media slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             variant: EmptyMediaVariant::Default,
             children: Vec::new(),
         }
@@ -229,7 +229,7 @@ impl RenderOnce for EmptyMedia {
 /// The title of an [`Empty`] state, accepting text or custom children.
 #[derive(IntoElement)]
 pub struct EmptyTitle {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -237,7 +237,7 @@ impl EmptyTitle {
     /// Create an empty title.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -277,7 +277,7 @@ impl RenderOnce for EmptyTitle {
 /// Supporting text or rich content for an [`Empty`] state.
 #[derive(IntoElement)]
 pub struct EmptyDescription {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -285,7 +285,7 @@ impl EmptyDescription {
     /// Create a muted description that wraps to the available width.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -326,7 +326,7 @@ impl RenderOnce for EmptyDescription {
 /// Actions, inputs, or other application-owned content below an [`EmptyHeader`].
 #[derive(IntoElement)]
 pub struct EmptyContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -334,7 +334,7 @@ impl EmptyContent {
     /// Create a centered content column with a maximum width of 24 rem.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -502,22 +502,22 @@ mod tests {
             )
             .child("Trailing content");
 
-        assert_eq!(empty.style, root_style);
+        assert_eq!(empty.style, root_style.into());
         assert_eq!(empty.children.len(), 2);
         let header = empty.header.unwrap();
-        assert_eq!(header.style, header_style);
+        assert_eq!(header.style, header_style.into());
         let media = header.media.unwrap();
         assert_eq!(media.variant, EmptyMediaVariant::Icon);
-        assert_eq!(media.style, media_style);
+        assert_eq!(media.style, media_style.into());
         assert_eq!(media.children.len(), 1);
         let title = header.title.unwrap();
-        assert_eq!(title.style, title_style);
+        assert_eq!(title.style, title_style.into());
         assert_eq!(title.children.len(), 1);
         let description = header.description.unwrap();
-        assert_eq!(description.style, description_style);
+        assert_eq!(description.style, description_style.into());
         assert_eq!(description.children.len(), 2);
         let content = empty.content.unwrap();
-        assert_eq!(content.style, content_style);
+        assert_eq!(content.style, content_style.into());
         assert_eq!(content.children.len(), 2);
 
         let empty = Empty::default();

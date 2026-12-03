@@ -73,7 +73,7 @@ pub type ComboboxChange = SearchableListChange;
 // MARK: ComboboxOptions
 
 struct ComboboxOptions {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Size,
     cleanable: bool,
     placeholder: Option<SharedString>,
@@ -91,7 +91,7 @@ struct ComboboxOptions {
 impl Default for ComboboxOptions {
     fn default() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: Size::default(),
             cleanable: false,
             placeholder: None,

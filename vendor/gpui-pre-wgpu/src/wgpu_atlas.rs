@@ -131,7 +131,9 @@ impl PlatformAtlas for WgpuAtlas {
         bytes: &[u8],
         bytes_per_row: usize,
     ) -> bool {
-        self.0.lock().update_strided(key, area, bytes, bytes_per_row)
+        self.0
+            .lock()
+            .update_strided(key, area, bytes, bytes_per_row)
     }
 }
 
@@ -178,7 +180,11 @@ impl AtlasBackend for WgpuAtlasTextures {
         bytes: &[u8],
         bytes_per_row: usize,
     ) -> bool {
-        let Some(format) = self.storage.get(tile.texture_id).map(|texture| texture.format) else {
+        let Some(format) = self
+            .storage
+            .get(tile.texture_id)
+            .map(|texture| texture.format)
+        else {
             return false;
         };
         self.flush_uploads();

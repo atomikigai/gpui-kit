@@ -12,7 +12,7 @@ use gpui_base::{A11yDisabledExt as _, LayoutDirection, LogicalStyledExt as _};
 /// A breadcrumb navigation element.
 #[derive(IntoElement)]
 pub struct Breadcrumb {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     items: Vec<BreadcrumbItem>,
 }
 
@@ -20,7 +20,7 @@ pub struct Breadcrumb {
 #[derive(IntoElement)]
 pub struct BreadcrumbItem {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     label: SharedString,
     on_click: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
     disabled: bool,
@@ -32,7 +32,7 @@ impl BreadcrumbItem {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             id: ElementId::Integer(0),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             label: label.into(),
             on_click: None,
             disabled: false,
@@ -121,7 +121,7 @@ impl Breadcrumb {
     pub fn new() -> Self {
         Self {
             items: Vec::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 

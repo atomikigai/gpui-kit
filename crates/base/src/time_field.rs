@@ -500,7 +500,7 @@ type SegmentRenderer =
 #[derive(IntoElement)]
 pub struct TimeFieldSegment {
     base: crate::ObservedElement<gpui::Stateful<gpui::Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -546,7 +546,7 @@ pub struct TimeField {
     id: ElementId,
     state: Entity<TimeFieldState>,
     disabled: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     segment: SegmentRenderer,
     separator: SharedString,
 }
@@ -557,7 +557,7 @@ impl TimeField {
             id: id.into(),
             state: state.clone(),
             disabled: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             segment: Rc::new(|segment, _, _, _| segment.into_any_element()),
             separator: SharedString::new_static(":"),
         }
@@ -645,7 +645,7 @@ impl RenderOnce for TimeField {
             };
             let mut item = TimeFieldSegment {
                 base: div().id(segment.name()).test_support(),
-                style: StyleRefinement::default(),
+                style: crate::lazy_style::LazyStyle::default(),
                 children: vec![],
             }
             .child(editor.label(segment));

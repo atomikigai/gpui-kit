@@ -18,7 +18,7 @@ use gpui_base::{LogicalStyledExt as _, Radio as BaseRadio, RadioGroup as BaseRad
 #[derive(IntoElement)]
 pub struct Radio {
     base: BaseRadio,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     id: ElementId,
     label: Option<Text>,
     /// The announced name, when the visible label is not it.
@@ -43,7 +43,7 @@ impl Radio {
         Self {
             base: BaseRadio::new(id.clone()),
             id,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             label: None,
             accessibility_label: None,
             children: Vec::new(),
@@ -291,7 +291,7 @@ impl RenderOnce for Radio {
 #[derive(IntoElement)]
 pub struct RadioGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     radios: Vec<Radio>,
     layout: Axis,
     selected_index: Option<usize>,
@@ -304,7 +304,7 @@ impl RadioGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default().flex_1(),
+            style: StyleRefinement::default().flex_1().into(),
             on_click: None,
             layout: Axis::Vertical,
             selected_index: None,

@@ -2,7 +2,7 @@ use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
 use gpui::{
     AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
     MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _,
+    Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _,
 };
 use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _, TestSupportExt as _};
 use smallvec::SmallVec;
@@ -15,7 +15,7 @@ pub(crate) struct MenuItemElement {
     aria_label: Option<SharedString>,
     /// The item's 1-based position among its menu's items, and their count.
     position: Option<(usize, usize)>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     disabled: bool,
     danger: bool,
     selected: bool,
@@ -34,7 +34,7 @@ impl MenuItemElement {
             role: Some(Role::MenuItem),
             aria_label: None,
             position: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             disabled: false,
             danger: false,
             selected: false,

@@ -196,7 +196,7 @@ pub struct TreeState {
     selected_ix: Option<usize>,
     right_clicked_ix: Option<usize>,
     render_item: Rc<RenderItem>,
-    list_style: StyleRefinement,
+    list_style: crate::lazy_style::LazyStyle,
 }
 
 impl EventEmitter<TreeEvent> for TreeState {}
@@ -216,7 +216,7 @@ impl TreeState {
             selected_ix: None,
             right_clicked_ix: None,
             render_item: Rc::new(|_, _, _, _, _| div().into_any_element()),
-            list_style: StyleRefinement::default(),
+            list_style: crate::lazy_style::LazyStyle::default(),
         }
     }
 
@@ -508,8 +508,8 @@ impl Render for TreeState {
 pub struct Tree {
     id: ElementId,
     state: Entity<TreeState>,
-    style: StyleRefinement,
-    list_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    list_style: crate::lazy_style::LazyStyle,
     render_item: Rc<RenderItem>,
 }
 
@@ -518,8 +518,8 @@ impl Tree {
         Self {
             id: ElementId::Name(format!("tree-{}", state.entity_id()).into()),
             state: state.clone(),
-            style: StyleRefinement::default(),
-            list_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            list_style: crate::lazy_style::LazyStyle::default(),
             render_item: Rc::new(|_, _, _, _, _| div().into_any_element()),
         }
     }
@@ -535,7 +535,7 @@ impl Tree {
 
     /// Applies caller-owned presentation to the internal virtual list.
     pub fn list_style(mut self, style: StyleRefinement) -> Self {
-        self.list_style = style;
+        self.list_style = style.into();
         self
     }
 }

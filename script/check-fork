@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Build tests/fixtures/fork-starter against this checkout as a real git dependency.
+#
+# The fixture is what an application writes: one `gpui-kit = { git, rev }` line
+# and no `[patch]` table. This script commits a snapshot of the working tree
+# (tracked and untracked, minus ignored files) into target/fork-check/repo,
+# points a copy of the fixture at `file://` + that commit, builds it, and fails
+# unless every GPUI crate that carries a patch resolves from the fork.
+#
+#     script/check-fork            # prints the path of the built binary
+#     script/check-fork --release
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="$root/target/fork-check"
+repo="$out/repo"
+app="$out/app"
+profile=debug
+cargo_args=()
+if [[ "${1:-}" == "--release" ]]; then
+  profile=release
+  cargo_args+=(--release)
+fi
+
+"$root/script/vendor-gpui" --check >&2
+
+# 1. Snapshot the working tree into a git repository.
+mkdir -p "$repo"
+[[ -d "$repo/.git" ]] || git -C "$repo" init -q -b main
+(cd "$root" && git ls-files -z --cached --others --exclude-standard) |
+  rsync -a --delete --from0 --files-from=- --exclude=.git "$root/" "$repo/"
+# rsync --files-from does not delete files that left the list; prune them.
+(cd "$root" && git ls-files --cached --others --exclude-standard | sort) >"$out/files"
+(cd "$repo" && git ls-files --cached | sort) | comm -13 "$out/files" - |
+  (cd "$repo" && xargs -r -d '\n' git rm -q --cached --ignore-unmatch -- >/dev/null; true)
+git -C "$repo" add -A
+git -C "$repo" -c user.name=fork-check -c user.email=fork-check@localhost \
+  commit -q --allow-empty -m "fork-check snapshot" >/dev/null
+rev="$(git -C "$repo" rev-parse HEAD)"
+
+# 2. Point a copy of the fixture at the snapshot.
+mkdir -p "$app"
+rsync -a --delete --exclude=target --exclude=Cargo.lock "$root/tests/fixtures/fork-starter/" "$app/"
+sed -i -E "s#git = \"[^\"]+\", (rev|tag) = \"[^\"]+\"#git = \"file://$repo\", rev = \"$rev\"#" "$app/Cargo.toml"
+if ! grep -q "file://$repo" "$app/Cargo.toml"; then
+  echo "fork-starter must depend on gpui-kit with git and rev or tag" >&2
+  exit 1
+fi
+if grep -q '^\[patch' "$app/Cargo.toml"; then
+  echo "fork-starter must not need a [patch] table" >&2
+  exit 1
+fi
+
+# 3. Build it and check where GPUI comes from.
+export CARGO_TARGET_DIR="$out/target"
+(cd "$app" && cargo build -q "${cargo_args[@]}" >&2)
+(cd "$app" && cargo tree -e normal --prefix none --format '{p}' 2>/dev/null | sed 's/ (\*)$//' | sort -u) >"$out/tree"
+for crate in gpui-pre gpui-pre-platform gpui-pre-linux gpui-pre-wgpu accesskit_unix; do
+  line="$(grep -E "^$crate v" "$out/tree" | grep -v ' v0\.22\.' || true)"
+  if [[ "$line" != *"file://$repo"* ]] || [[ "$(wc -l <<<"$line")" != 1 ]]; then
+    echo "$crate does not resolve from the fork alone:" >&2
+    echo "${line:-  (missing)}" >&2
+    exit 1
+  fi
+done
+echo "fork-check: gpui-pre, platform, linux, wgpu and accesskit_unix resolve from the fork at ${rev:0:12}" >&2
+echo "$out/target/$profile/fork-starter"

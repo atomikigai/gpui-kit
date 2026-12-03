@@ -214,7 +214,7 @@ fn card_radius(size: Size, cx: &App) -> Pixels {
 #[derive(IntoElement)]
 pub struct Attachment {
     id: Option<ElementId>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     status: AttachmentStatus,
     size: Size,
     axis: Axis,
@@ -233,7 +233,7 @@ impl Attachment {
     pub fn new() -> Self {
         Self {
             id: None,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             status: AttachmentStatus::Complete,
             size: Size::Medium,
             axis: Axis::Horizontal,
@@ -647,7 +647,7 @@ fn retry_button(id: ElementId, on_retry: ControlHandler, cx: &App) -> Button {
 /// [`Self::src`] when the attachment has an image preview.
 #[derive(IntoElement)]
 pub struct AttachmentMedia {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     size: Option<Size>,
     status: AttachmentStatus,
     axis: Axis,
@@ -667,7 +667,7 @@ impl AttachmentMedia {
     /// Create an empty media slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             size: None,
             status: AttachmentStatus::Complete,
             axis: Axis::Horizontal,
@@ -896,7 +896,7 @@ impl RenderOnce for AttachmentMedia {
 /// The metadata slot for an attachment.
 #[derive(IntoElement)]
 pub struct AttachmentContent {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     vertical_layout: bool,
     status: AttachmentStatus,
     retry: Option<Control>,
@@ -914,7 +914,7 @@ impl AttachmentContent {
     /// Create an empty metadata slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             vertical_layout: false,
             status: AttachmentStatus::Complete,
             retry: None,
@@ -1048,7 +1048,7 @@ impl RenderOnce for AttachmentContent {
 /// A single-line attachment title.
 #[derive(IntoElement)]
 pub struct AttachmentTitle {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     text: SharedString,
     status: Option<AttachmentStatus>,
     shimmer_style: Option<ShimmerStyle>,
@@ -1058,7 +1058,7 @@ impl AttachmentTitle {
     /// Create an attachment title.
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             text: text.into(),
             status: None,
             shimmer_style: None,
@@ -1111,7 +1111,7 @@ impl RenderOnce for AttachmentTitle {
 /// A single-line attachment description or status message.
 #[derive(IntoElement)]
 pub struct AttachmentDescription {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     text: SharedString,
     status: Option<AttachmentStatus>,
     /// The card size whose type scale the description follows.
@@ -1122,7 +1122,7 @@ impl AttachmentDescription {
     /// Create an attachment description.
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             text: text.into(),
             status: None,
             size: None,
@@ -1169,7 +1169,7 @@ impl RenderOnce for AttachmentDescription {
 /// separate attachment-specific action wrapper is intentionally unnecessary.
 #[derive(IntoElement)]
 pub struct AttachmentActions {
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     vertical_layout: bool,
     children: Vec<AnyElement>,
 }
@@ -1178,7 +1178,7 @@ impl AttachmentActions {
     /// Create an empty actions slot.
     pub fn new() -> Self {
         Self {
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             vertical_layout: false,
             children: Vec::new(),
         }
@@ -1245,7 +1245,7 @@ struct AttachmentGroupScroll {
 #[derive(IntoElement)]
 pub struct AttachmentGroup {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     scroll_handle: Option<ScrollHandle>,
     edge_fade: Option<Hsla>,
     children: Vec<AnyElement>,
@@ -1256,7 +1256,7 @@ impl AttachmentGroup {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             scroll_handle: None,
             edge_fade: None,
             children: Vec::new(),

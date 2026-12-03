@@ -31,7 +31,7 @@ pub struct SpeechButton {
     size: Size,
     disabled: bool,
     show_when_unsupported: bool,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
 }
 
 impl SpeechButton {
@@ -43,7 +43,7 @@ impl SpeechButton {
             size: Size::default(),
             disabled: false,
             show_when_unsupported: false,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
         }
     }
 

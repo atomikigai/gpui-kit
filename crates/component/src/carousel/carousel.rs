@@ -28,7 +28,7 @@ use crate::{
 pub struct Carousel {
     id: ElementId,
     state: Entity<CarouselState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: SharedString,
     focus_ring_enabled: bool,
     children: Vec<AnyElement>,
@@ -50,7 +50,7 @@ impl Carousel {
         Self {
             id: id.into(),
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: t!("Carousel.label").into(),
             focus_ring_enabled: true,
             children: Vec::new(),
@@ -270,8 +270,8 @@ fn same_bounds(left: Bounds<Pixels>, right: Bounds<Pixels>) -> bool {
 #[derive(IntoElement)]
 pub struct CarouselContent {
     state: Entity<CarouselState>,
-    style: StyleRefinement,
-    track_style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
+    track_style: crate::lazy_style::LazyStyle,
     children: Vec<AnyElement>,
 }
 
@@ -280,8 +280,8 @@ impl CarouselContent {
     pub fn new(state: &Entity<CarouselState>) -> Self {
         Self {
             state: state.clone(),
-            style: StyleRefinement::default(),
-            track_style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
+            track_style: crate::lazy_style::LazyStyle::default(),
             children: Vec::new(),
         }
     }
@@ -291,7 +291,7 @@ impl CarouselContent {
     /// Use this for paired Carousel spacing such as a negative leading margin.
     /// The [`Styled`] implementation applies to the clipped viewport itself.
     pub fn track_style(mut self, style: StyleRefinement) -> Self {
-        self.track_style = style;
+        self.track_style = style.into();
         self
     }
 }
@@ -531,7 +531,7 @@ pub struct CarouselItem {
     id: ElementId,
     index: usize,
     state: Entity<CarouselState>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
 }
@@ -543,7 +543,7 @@ impl CarouselItem {
             id: id.into(),
             index,
             state: state.clone(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: None,
             children: Vec::new(),
         }
@@ -603,7 +603,7 @@ impl RenderOnce for CarouselItem {
 pub struct CarouselPrevious {
     state: Entity<CarouselState>,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
 }
@@ -614,7 +614,7 @@ impl CarouselPrevious {
         Self {
             state: state.clone(),
             size: Size::Medium,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: None,
             children: Vec::new(),
         }
@@ -665,7 +665,7 @@ impl RenderOnce for CarouselPrevious {
 pub struct CarouselNext {
     state: Entity<CarouselState>,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
 }
@@ -676,7 +676,7 @@ impl CarouselNext {
         Self {
             state: state.clone(),
             size: Size::Medium,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: None,
             children: Vec::new(),
         }
@@ -725,7 +725,7 @@ impl RenderOnce for CarouselNext {
 fn carousel_control(
     state: Entity<CarouselState>,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
     next: bool,
@@ -802,7 +802,7 @@ fn carousel_control(
 #[derive(IntoElement)]
 pub struct CarouselPagination {
     id: ElementId,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: SharedString,
     children: Vec<AnyElement>,
 }
@@ -813,7 +813,7 @@ impl CarouselPagination {
     pub fn new() -> Self {
         Self {
             id: ElementId::CodeLocation(*Location::caller()),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: t!("Carousel.pagination").into(),
             children: Vec::new(),
         }
@@ -860,7 +860,7 @@ pub struct CarouselPaginationItem {
     index: usize,
     state: Entity<CarouselState>,
     size: Size,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
 }
@@ -873,7 +873,7 @@ impl CarouselPaginationItem {
             index,
             state: state.clone(),
             size: Size::XSmall,
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             accessibility_label: None,
             children: Vec::new(),
         }

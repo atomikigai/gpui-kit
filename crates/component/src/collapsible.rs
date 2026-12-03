@@ -10,7 +10,7 @@ use crate::{ActiveTheme as _, StyledExt};
 #[derive(IntoElement)]
 pub struct Collapsible {
     base: gpui_base::Collapsible,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     motion_id: Option<ElementId>,
     open: bool,
 }
@@ -20,7 +20,7 @@ impl Collapsible {
     pub fn new() -> Self {
         Self {
             base: gpui_base::Collapsible::new(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             motion_id: None,
             open: false,
         }

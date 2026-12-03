@@ -288,6 +288,7 @@ impl SheetStory {
                 .overlay_closable(overlay_closable)
                 .size(drawer_h)
                 .title("Sheet Title")
+                .accessibility_label("Sheet Title")
                 .child(
                     v_flex()
                         .size_full()

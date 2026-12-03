@@ -11,7 +11,7 @@ use crate::{StyledExt as _, TestSupportExt as _};
 #[derive(IntoElement)]
 pub struct Progress {
     base: crate::ObservedElement<gpui::Stateful<Div>>,
-    style: StyleRefinement,
+    style: crate::lazy_style::LazyStyle,
     value: f32,
     indeterminate: bool,
     accessibility_label: Option<SharedString>,
@@ -22,7 +22,7 @@ impl Progress {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             base: div().id(id).test_support(),
-            style: StyleRefinement::default(),
+            style: crate::lazy_style::LazyStyle::default(),
             value: 0.,
             indeterminate: false,
             accessibility_label: None,
@@ -90,7 +90,7 @@ macro_rules! progress_part {
         #[derive(IntoElement)]
         pub struct $name {
             base: Div,
-            style: StyleRefinement,
+            style: crate::lazy_style::LazyStyle,
             children: SmallVec<[AnyElement; 1]>,
         }
 
@@ -98,7 +98,7 @@ macro_rules! progress_part {
             pub fn new() -> Self {
                 Self {
                     base: div(),
-                    style: StyleRefinement::default(),
+                    style: crate::lazy_style::LazyStyle::default(),
                     children: SmallVec::new(),
                 }
             }

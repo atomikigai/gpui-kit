@@ -4,8 +4,9 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::{ActiveTheme as _, button::Button, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, button::Button, h_flex, v_flex};
 use gpui_kit::html::{HtmlDocument, HtmlDocumentEvent, RemoteImages};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -33,15 +34,7 @@ impl Messages {
                 cx,
             )
             .with_label("Order confirmation")
-            .with_image_source(move |url| {
-                agent
-                    .get(url)
-                    .call()
-                    .ok()?
-                    .body_mut()
-                    .read_to_vec()
-                    .ok()
-            })
+            .with_image_source(move |url| agent.get(url).call().ok()?.body_mut().read_to_vec().ok())
         });
         cx.subscribe(&first, |this, first, event, cx| {
             if matches!(event, HtmlDocumentEvent::Rendered) {
@@ -187,6 +180,8 @@ fn main() {
             |_, cx| cx.new(|cx| Messages::new(&url, cx)),
         )
         .expect("open message window");
-        window.update(cx, |_, window, _| window.activate_window()).ok();
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .ok();
     });
 }
