@@ -179,6 +179,73 @@ impl Stock {
     }
 }
 
+/// What [`StockTableDelegate::style_cell`] paints on the cell frame.
+enum CellTone {
+    /// Placeholder or the id column.
+    Muted,
+    /// Market code, blue for the US and magenta otherwise.
+    Market(bool),
+    /// The company name. Ellipsis is on its own child.
+    Name,
+    /// Symbol and price weights. Other columns keep the default weight.
+    Weight(FontWeight),
+    /// A signed quote. `tint` fills the cell the way a percent column does.
+    Signed { value: f64, tint: bool },
+}
+
+struct CellFrame {
+    align: TextAlign,
+    /// `Column::p_0` clears the frame's padding, so the frame puts it back.
+    restore_padding: bool,
+    tone: CellTone,
+}
+
+fn cell_tone(stock: &Stock, key: &str) -> CellTone {
+    match key {
+        "id" => CellTone::Muted,
+        "market" => CellTone::Market(stock.counter.market.as_ref() == "US"),
+        "name" => CellTone::Name,
+        "symbol" => CellTone::Weight(FontWeight::MEDIUM),
+        "price" => CellTone::Weight(FontWeight::SEMIBOLD),
+        "change" => CellTone::Signed {
+            value: stock.change,
+            tint: false,
+        },
+        "pre_market_change" => CellTone::Signed {
+            value: stock.pre_market_change,
+            tint: false,
+        },
+        "post_market_change" => CellTone::Signed {
+            value: stock.post_market_change,
+            tint: false,
+        },
+        "change_percent" => CellTone::Signed {
+            value: stock.change_percent,
+            tint: true,
+        },
+        "year_change_percent" => CellTone::Signed {
+            value: stock.year_change_percent,
+            tint: true,
+        },
+        "pre_market_percent" => CellTone::Signed {
+            value: stock.pre_market_percent,
+            tint: true,
+        },
+        "post_market_percent" => CellTone::Signed {
+            value: stock.post_market_percent,
+            tint: true,
+        },
+        "volume" | "turnover" | "market_cap" | "ttm" | "five_mins_ranking"
+        | "th60_days_ranking" | "bid" | "bid_volume" | "ask" | "ask_volume" | "open"
+        | "prev_close" | "high" | "low" | "turnover_rate" | "rise_rate" | "amplitude"
+        | "pe_status" | "pb_status" | "volume_ratio" | "bid_ask_ratio" | "latest_pre_close"
+        | "latest_post_close" | "pre_market_cap" | "post_market_cap" | "float_cap" | "shares"
+        | "shares_float" | "day_5_ranking" | "day_10_ranking" | "day_30_ranking"
+        | "day_120_ranking" | "day_250_ranking" => CellTone::Weight(FontWeight::NORMAL),
+        _ => CellTone::Muted,
+    }
+}
+
 /// Returns the (foreground, background) colors for a change value.
 ///
 /// A rise is green and a fall is red, both taken from the theme. Unchanged
@@ -449,40 +516,18 @@ impl StockTableDelegate {
         self.full_loading = false;
     }
 
-    /// The frame shared by the value cells: it fills the row and follows the
-    /// column alignment.
+    /// Alignment, padding, and tone for the body cell frame.
     ///
-    /// Columns that carry their own padding (`Column::p_0`) leave it to the cell,
-    /// so the frame supplies it for them.
-    fn value_cell(&self, col: &Column) -> Div {
-        div()
-            .h_full()
-            .h_flex()
-            .items_center()
-            .when(col.paddings.is_some(), |this| {
-                this.table_cell_size(self.size)
-            })
-            .when(col.align == TextAlign::Right, |this| this.justify_end())
-    }
-
-    /// A percentage, tinted over the whole cell as ticker tables do.
-    fn render_percent(&self, col: &Column, val: f64, text: String, cx: &mut App) -> AnyElement {
-        self.value_cell(col)
-            .when_some(change_colors(val, cx), |this, (foreground, background)| {
-                this.text_color(foreground).bg(background.alpha(0.05))
-            })
-            .child(text)
-            .into_any_element()
-    }
-
-    /// A signed change, colored by its direction.
-    fn render_change(&self, col: &Column, val: f64, text: String, cx: &mut App) -> AnyElement {
-        self.value_cell(col)
-            .when_some(change_colors(val, cx), |this, (foreground, _)| {
-                this.text_color(foreground)
-            })
-            .child(text)
-            .into_any_element()
+    /// Copied out before the frame is styled, so the stock borrow ends before
+    /// the theme is read.
+    fn cell_frame(&self, row_ix: usize, col_ix: usize) -> Option<CellFrame> {
+        let stock = self.stocks.get(row_ix)?;
+        let col = self.source_column(col_ix)?;
+        Some(CellFrame {
+            align: col.align,
+            restore_padding: col.paddings.is_some(),
+            tone: cell_tone(stock, col.key.as_ref()),
+        })
     }
 }
 
@@ -562,7 +607,7 @@ impl TableDelegate for StockTableDelegate {
             .fold(heading, Pixels::max);
 
         // A column that dropped its own padding gets the size's back from its
-        // cells and header (see `value_cell`).
+        // cells and header (see `style_cell`).
         let padding = match col.paddings {
             Some(_) => {
                 let padding = self.size.table_cell_padding();
@@ -736,68 +781,71 @@ impl TableDelegate for StockTableDelegate {
         Some(text.into())
     }
 
-    /// NOTE: Performance metrics
+    /// Color, weight, and alignment live on the cell frame from [`style_cell`].
     ///
-    /// last render 561 cells total: 232.745µs, avg: 414ns
-    /// frame duration: 8.825083ms
-    ///
-    /// This is means render the full table cells takes 232.745µs. Then 232.745µs / 8.82ms = 2.6% of the frame duration.
-    ///
-    /// If we improve the td rendering, we can reduce the time to render the full table cells.
+    /// A second flex per cell was laid out again for every row that scrolled
+    /// into view. The text is the cell's only child, except the name, which
+    /// keeps one full-width child so a long name ellipsizes instead of clipping.
     fn render_td(
         &mut self,
         row_ix: usize,
         col_ix: usize,
         _: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let stock = self.stocks.get(row_ix).unwrap();
         let Some(col) = self.source_column(col_ix) else {
-            return div().child("--").into_any_element();
+            return "--".to_string().into_any_element();
         };
-
-        let Some((text, weight)) = format_cell(stock, &col.key) else {
-            return self
-                .value_cell(col)
-                .text_color(cx.theme().muted_foreground)
-                .child("--")
-                .into_any_element();
+        let Some((text, _)) = format_cell(stock, &col.key) else {
+            return "--".to_string().into_any_element();
         };
+        if col.key.as_ref() == "name" {
+            div().w_full().truncate().child(text).into_any_element()
+        } else {
+            text.into_any_element()
+        }
+    }
 
-        match col.key.as_ref() {
-            "id" => self
-                .value_cell(col)
-                .text_color(cx.theme().muted_foreground)
-                .when(col.align == TextAlign::Center, |this| this.justify_center())
-                .child(text)
-                .into_any_element(),
-            "market" => self
-                .value_cell(col)
-                .map(|this| {
-                    if stock.counter.market == "US" {
-                        this.text_color(cx.theme().blue)
-                    } else {
-                        this.text_color(cx.theme().magenta)
-                    }
-                })
-                .child(text)
-                .into_any_element(),
-            "name" => self
-                .value_cell(col)
-                .child(div().truncate().child(text))
-                .into_any_element(),
-            "change" => self.render_change(col, stock.change, text, cx),
-            "pre_market_change" => self.render_change(col, stock.pre_market_change, text, cx),
-            "post_market_change" => self.render_change(col, stock.post_market_change, text, cx),
-            "change_percent" => self.render_percent(col, stock.change_percent, text, cx),
-            "year_change_percent" => self.render_percent(col, stock.year_change_percent, text, cx),
-            "pre_market_percent" => self.render_percent(col, stock.pre_market_percent, text, cx),
-            "post_market_percent" => self.render_percent(col, stock.post_market_percent, text, cx),
-            _ => self
-                .value_cell(col)
-                .font_weight(weight)
-                .child(text)
-                .into_any_element(),
+    fn style_cell(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        cell: Div,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Div {
+        let Some(frame) = self.cell_frame(row_ix, col_ix) else {
+            return cell.text_color(cx.theme().muted_foreground);
+        };
+        let is_rtl = gpui_kit::base::LayoutDirection::global(cx).is_rtl();
+        let cell = cell
+            .h_flex()
+            .map(|this| match (frame.align, is_rtl) {
+                (TextAlign::Center, _) => this.justify_center(),
+                (TextAlign::Right, false) | (TextAlign::Left, true) => this.justify_end(),
+                (TextAlign::Right, true) => this.justify_start(),
+                _ => this,
+            })
+            .when(frame.restore_padding, |this| {
+                this.table_cell_size(self.size)
+            });
+        match frame.tone {
+            CellTone::Muted => cell.text_color(cx.theme().muted_foreground),
+            CellTone::Market(us) => cell.text_color(if us {
+                cx.theme().blue
+            } else {
+                cx.theme().magenta
+            }),
+            CellTone::Name => cell,
+            CellTone::Weight(weight) => cell.font_weight(weight),
+            CellTone::Signed { value, tint } => match change_colors(value, cx) {
+                Some((foreground, background)) if tint => {
+                    cell.text_color(foreground).bg(background.alpha(0.05))
+                }
+                Some((foreground, _)) => cell.text_color(foreground),
+                None => cell,
+            },
         }
     }
 

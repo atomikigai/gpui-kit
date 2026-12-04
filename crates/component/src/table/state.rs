@@ -1783,6 +1783,22 @@ where
         }
     }
 
+    /// The body cell frame, after the delegate has styled it.
+    ///
+    /// Header cells stay on [`render_cell`] alone. A delegate that wants the
+    /// content centered or colored paints that on this frame and returns the
+    /// text from `render_td`, instead of wrapping every cell in another flex.
+    fn prepare_body_cell(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let cell = self.render_cell(Some(row_ix), col_ix, window, cx);
+        self.delegate.style_cell(row_ix, col_ix, cell, window, cx)
+    }
+
     fn render_cell(
         &self,
         _row_ix: Option<usize>,
@@ -2742,52 +2758,49 @@ where
 
         // Scrollable cells already receive their column size and origin from
         // TableRowCells. Paint column selection on the cell without another flex node.
-        self.a11y_cell(
-            self.render_cell(Some(row_ix), col_ix, window, cx)
-                .id(table_cell_id(row_ix, col_ix))
-                .test_support(),
-            row_ix,
-            col_ix,
-            window,
-            cx,
-        )
-        .relative()
-        .when(self.is_highlighted_column(col_ix), |cell| {
-            cell.bg(cx.theme().tokens.table_active)
-        })
-        .child(self.measure_render_td(row_ix, col_ix, window, cx))
-        .when(is_cell_selected, |this| {
-            this.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .bg(cx.theme().tokens.table_active)
-                    .border_1()
-                    .border_color(cx.theme().table_active_border),
-            )
-        })
-        .when(is_cell_right_clicked && !is_cell_selected, |this| {
-            this.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .border_1()
-                    .border_color(cx.theme().table_active_border.opacity(0.5)),
-            )
-        })
-        .when(self.cell_selectable, |this| {
-            this.on_click(cx.listener(move |table, e, window, cx| {
-                cx.stop_propagation();
-                table.on_cell_click(e, row_ix, col_ix, window, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |table, e, window, cx| {
-                    table.on_cell_right_click(e, row_ix, col_ix, window, cx);
-                }),
-            )
-        })
-        .into_any_element()
+        // Style the frame before `a11y_cell`: that reads the delegate immutably.
+        let cell = self
+            .prepare_body_cell(row_ix, col_ix, window, cx)
+            .id(table_cell_id(row_ix, col_ix))
+            .test_support();
+        self.a11y_cell(cell, row_ix, col_ix, window, cx)
+            .relative()
+            .when(self.is_highlighted_column(col_ix), |cell| {
+                cell.bg(cx.theme().tokens.table_active)
+            })
+            .child(self.measure_render_td(row_ix, col_ix, window, cx))
+            .when(is_cell_selected, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .bg(cx.theme().tokens.table_active)
+                        .border_1()
+                        .border_color(cx.theme().table_active_border),
+                )
+            })
+            .when(is_cell_right_clicked && !is_cell_selected, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .border_1()
+                        .border_color(cx.theme().table_active_border.opacity(0.5)),
+                )
+            })
+            .when(self.cell_selectable, |this| {
+                this.on_click(cx.listener(move |table, e, window, cx| {
+                    cx.stop_propagation();
+                    table.on_cell_click(e, row_ix, col_ix, window, cx);
+                }))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |table, e, window, cx| {
+                        table.on_cell_right_click(e, row_ix, col_ix, window, cx);
+                    }),
+                )
+            })
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2962,49 +2975,45 @@ where
                 let is_cell_selected = self.selected_cell() == Some((row_ix, col_ix));
                 let is_cell_right_clicked = self.right_clicked_cell == Some((row_ix, col_ix));
 
+                let cell = self
+                    .prepare_body_cell(row_ix, col_ix, window, cx)
+                    .id(table_cell_id(row_ix, col_ix))
+                    .test_support();
                 self.render_col_wrap(Some(row_ix), col_ix, window, cx)
                     .child(
-                        self.a11y_cell(
-                            self.render_cell(Some(row_ix), col_ix, window, cx)
-                                .id(table_cell_id(row_ix, col_ix))
-                                .test_support(),
-                            row_ix,
-                            col_ix,
-                            window,
-                            cx,
-                        )
-                        .relative()
-                        .child(self.measure_render_td(row_ix, col_ix, window, cx))
-                        .when(is_cell_selected, |this| {
-                            this.child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .bg(cx.theme().tokens.table_active)
-                                    .border_1()
-                                    .border_color(cx.theme().table_active_border),
-                            )
-                        })
-                        .when(is_cell_right_clicked && !is_cell_selected, |this| {
-                            this.child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .border_1()
-                                    .border_color(cx.theme().table_active_border.opacity(0.5)),
-                            )
-                        })
-                        .when(self.cell_selectable, |this| {
-                            this.on_click(cx.listener(move |table, e, window, cx| {
-                                table.on_cell_click(e, row_ix, col_ix, window, cx);
-                            }))
-                            .on_mouse_down(
-                                MouseButton::Right,
-                                cx.listener(move |table, e, window, cx| {
-                                    table.on_cell_right_click(e, row_ix, col_ix, window, cx);
-                                }),
-                            )
-                        }),
+                        self.a11y_cell(cell, row_ix, col_ix, window, cx)
+                            .relative()
+                            .child(self.measure_render_td(row_ix, col_ix, window, cx))
+                            .when(is_cell_selected, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .inset_0()
+                                        .bg(cx.theme().tokens.table_active)
+                                        .border_1()
+                                        .border_color(cx.theme().table_active_border),
+                                )
+                            })
+                            .when(is_cell_right_clicked && !is_cell_selected, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .inset_0()
+                                        .border_1()
+                                        .border_color(cx.theme().table_active_border.opacity(0.5)),
+                                )
+                            })
+                            .when(self.cell_selectable, |this| {
+                                this.on_click(cx.listener(move |table, e, window, cx| {
+                                    table.on_cell_click(e, row_ix, col_ix, window, cx);
+                                }))
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |table, e, window, cx| {
+                                        table.on_cell_right_click(e, row_ix, col_ix, window, cx);
+                                    }),
+                                )
+                            }),
                     )
             })
             .collect();

@@ -140,6 +140,24 @@ pub trait TableDelegate: Sized + 'static {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement;
 
+    /// Style the body cell that will contain [`render_td`](Self::render_td).
+    ///
+    /// The table builds one frame per body cell and then adds the delegate's
+    /// content as its child. Color, weight, padding, and alignment set here
+    /// are inherited by a text child, so the content does not need a second
+    /// layout node. The default leaves the frame untouched. Header cells do
+    /// not call this.
+    fn style_cell(
+        &mut self,
+        _row_ix: usize,
+        _col_ix: usize,
+        cell: Div,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> Div {
+        cell
+    }
+
     /// Return the text a screen reader should read for the cell at the given
     /// row and column, usually the text [`render_td`](Self::render_td) draws.
     ///
