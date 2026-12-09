@@ -1859,6 +1859,28 @@ dependencies = [
 [[package]]
 name = "cosmic-text"
 version = "0.19.0"
+dependencies = [
+ "bitflags 2.13.1",
+ "fontdb 0.23.0",
+ "harfrust 0.5.2",
+ "linebender_resource_handle",
+ "log",
+ "rangemap",
+ "rustc-hash 2.1.3",
+ "self_cell",
+ "skrifa 0.40.0",
+ "smol_str",
+ "swash",
+ "sys-locale",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-script",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "cosmic-text"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73"
 dependencies = [
@@ -4335,7 +4357,7 @@ checksum = "4eae5509a5171f8291ebcf4d9821dba934be2b6604b0747ff8b79119f2b410bd"
 dependencies = [
  "anyhow",
  "bytemuck",
- "cosmic-text",
+ "cosmic-text 0.19.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "etagere",
  "gpui-fast",
  "gpui-pre-collections",
@@ -4444,7 +4466,7 @@ dependencies = [
 name = "gpui-kit-html"
 version = "0.13.1"
 dependencies = [
- "cosmic-text",
+ "cosmic-text 0.19.0",
  "data-url",
  "futures",
  "gpui-fast",
@@ -5067,7 +5089,7 @@ version = "0.3.15"
 dependencies = [
  "anyhow",
  "bytemuck",
- "cosmic-text",
+ "cosmic-text 0.19.0",
  "etagere",
  "gpui-pre 0.3.15",
  "gpui-pre-collections",

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Keep `vendor/` self-contained so the patched GPUI needs no `[patch]`.
 
-GPUI Kit carries patches to `gpui-pre`, `gpui-pre-linux`, `gpui-pre-wgpu` and
-`accesskit_unix`. A `[patch.crates-io]` table only applies in the workspace
+GPUI Kit carries patches to `gpui-pre`, `gpui-pre-linux`, `gpui-pre-wgpu`,
+`cosmic-text` and `accesskit_unix`. A `[patch.crates-io]` table only applies in the workspace
 that declares it, so applications depending on this fork had to copy it. The
 fix is to vendor every crate of the family that depends on a patched crate
 and link them to each other with `path`, keeping the exact `version` so
@@ -28,7 +28,7 @@ VENDOR = ROOT / "vendor"
 GPUI_VERSION = "0.3.15"
 
 # Crates whose sources carry GPUI Kit patches (see each CORTANA.md).
-PATCHED = {"gpui-pre": GPUI_VERSION, "gpui-pre-linux": GPUI_VERSION, "gpui-pre-wgpu": GPUI_VERSION, "accesskit_unix": "0.24.1", "accesskit_atspi_common": "0.21.1"}
+PATCHED = {"gpui-pre": GPUI_VERSION, "gpui-pre-linux": GPUI_VERSION, "gpui-pre-wgpu": GPUI_VERSION, "accesskit_unix": "0.24.1", "accesskit_atspi_common": "0.21.1", "cosmic-text": "0.19.0"}
 # Unchanged crates vendored only because they depend on a patched crate.
 LINKED = {name: GPUI_VERSION for name in (
     "gpui-pre-platform", "gpui-pre-apple", "gpui-pre-ios", "gpui-pre-macos", "gpui-pre-web", "gpui-pre-windows",

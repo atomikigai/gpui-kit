@@ -27,6 +27,7 @@ are vendored and linked to each other by `path`:
 | `gpui-pre-wgpu` | Patched | Renderer: persistent bind groups, in-place atlas updates, Vulkan ICD filter |
 | `gpui-pre-linux` | Patched | Background pool of 2 to 4 workers |
 | `accesskit_unix` | Patched | Publishes the tree on a private AT-SPI bus |
+| `cosmic-text` | Patched | Font fallback skips fonts whose `cmap` lacks the missing characters ([CORTANA.md](../vendor/cosmic-text/CORTANA.md)) |
 | `accesskit_atspi_common` | Patched | Maps `expanded` to the AT-SPI `Expanded`/`Collapsed` states ([CORTANA.md](../vendor/accesskit_atspi_common/CORTANA.md)) |
 | `gpui-pre-platform`, `-apple`, `-ios`, `-macos`, `-web`, `-windows` | Depend on a patched crate | Unchanged sources |
 

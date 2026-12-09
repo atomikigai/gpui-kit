@@ -64,6 +64,7 @@ version = "=0.3.15"
 package = "gpui-pre-collections"
 
 [dependencies.cosmic-text]
+path = "../cosmic-text"
 version = "0.19.0"
 
 [dependencies.etagere]

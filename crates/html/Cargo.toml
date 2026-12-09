@@ -15,7 +15,7 @@ gpui-pre = ["dep:gpui", "dep:futures"]
 gpui-fast = ["dep:gpui-fast", "dep:futures"]
 
 [dependencies]
-cosmic-text = "0.19"
+cosmic-text = { version = "0.19", path = "../../vendor/cosmic-text" }
 data-url = "0.3"
 futures = { version = "0.3", optional = true }
 gpui = { workspace = true, optional = true }

@@ -1,0 +1,37 @@
+--- a/src/shape.rs
++++ b/src/shape.rs
+@@ -329,6 +329,17 @@
+             break;
+         };
+ 
++        // GPUI Kit: a font that maps none of the missing characters cannot fill them. Shaping
++        // with it anyway built a shape plan per system font tried, ~49 per keystroke in
++        // Cortana for a line with "✓" or "✗" (see vendor/cosmic-text/CORTANA.md).
++        if !missing.iter().any(|&start| {
++            line.get(start..)
++                .and_then(|rest| rest.chars().next())
++                .is_some_and(|c| font.covers(c))
++        }) {
++            continue;
++        }
++
+         log::trace!(
+             "Evaluating fallback with font '{}'",
+             font_iter.face_name(font.id())
+--- a/src/font/mod.rs
++++ b/src/font/mod.rs
+@@ -86,6 +86,14 @@
+             .map_or(&[], |x| &x.unicode_codepoints)
+     }
+ 
++    /// GPUI Kit: whether the font's character map has a glyph for `c`. A cmap lookup is far
++    /// cheaper than building a shape plan and shaping, which the fallback loop otherwise pays
++    /// for every font it tries.
++    pub(crate) fn covers(&self, c: char) -> bool {
++        FontRef::from_index(self.data(), self.data.index)
++            .is_ok_and(|font| font.charmap().map(c).is_some())
++    }
++
+     pub fn data(&self) -> &[u8] {
+         self.data.data.data()
+     }
