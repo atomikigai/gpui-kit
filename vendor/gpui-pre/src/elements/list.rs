@@ -10,13 +10,15 @@
 use crate::{
     Along as _, AnyElement, App, AvailableSpace, Axis, Bounds, ContentMask, DispatchPhase, Edges,
     Element, EntityId, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
-    Overflow, Pixels, Point, ScrollDelta, ScrollEvent, Size, Style, StyleRefinement, Styled,
-    Window, point, px, size,
+    Overflow, Pixels, Point, PrepaintStateIndex, ScrollDelta, ScrollEvent, Size, Style,
+    StyleRefinement, Styled, Window, point, px, size,
 };
-use collections::VecDeque;
+use collections::{FxHashSet, VecDeque};
 use refineable::Refineable as _;
 use std::{cell::RefCell, ops::Range, rc::Rc};
 use sum_tree::{Bias, Dimensions, SumTree};
+
+use super::scroll_row_cache::{CachedRow, ScrollRowCache, ScrollRowCacheKey};
 
 type RenderItemFn = dyn FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static;
 
@@ -72,6 +74,7 @@ struct StateInner {
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
+    row_cache: ScrollRowCache,
 }
 
 #[derive(Clone, Copy)]
@@ -212,11 +215,28 @@ struct LayoutItemsResponse {
     max_item_width: Pixels,
     scroll_top: ListOffset,
     item_layouts: VecDeque<ItemLayout>,
+    cache_key: Option<ScrollRowCacheKey>,
+    accessed_entities: FxHashSet<EntityId>,
+}
+
+enum ListItemElement {
+    Fresh {
+        element: AnyElement,
+        origin: Point<Pixels>,
+        prepaint_range: Range<PrepaintStateIndex>,
+        translatable: bool,
+        unclipped_y: bool,
+    },
+    Reused {
+        row: CachedRow,
+        new_origin: Point<Pixels>,
+        new_prepaint_range: Range<PrepaintStateIndex>,
+    },
 }
 
 struct ItemLayout {
     index: usize,
-    element: AnyElement,
+    element: ListItemElement,
     size: Size<Pixels>,
 }
 
@@ -324,6 +344,7 @@ impl ListState {
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
+            row_cache: ScrollRowCache::default(),
         })));
         state.splice(0..0, item_count);
         state
@@ -355,6 +376,7 @@ impl ListState {
         let old_count = {
             let state = &mut *self.0.borrow_mut();
             state.reset = true;
+            state.row_cache.clear();
             state.measuring_behavior.reset();
             state.set_scroll_anchor(None);
             state.scrollbar_drag_start_height = None;
@@ -413,6 +435,7 @@ impl ListState {
 
     fn remeasure_items_with_scroll_anchor(&self, range: Range<usize>, mode: ScrollAnchorMode) {
         let state = &mut *self.0.borrow_mut();
+        state.row_cache.clear();
 
         if let Some(anchor) = state.scroll_anchor.as_mut()
             && range.contains(&anchor.position.item_ix)
@@ -500,6 +523,7 @@ impl ListState {
         focus_handles: impl IntoIterator<Item = Option<FocusHandle>>,
     ) {
         let state = &mut *self.0.borrow_mut();
+        state.row_cache.clear();
 
         let mut old_items = state.items.cursor::<Count>(());
         let mut new_items = old_items.slice(&Count(old_range.start), Bias::Right);
@@ -920,7 +944,7 @@ impl StateInner {
             );
         }
 
-        cx.notify(current_view);
+        window.notify_scroll(current_view, cx);
     }
 
     fn logical_scroll_top(&self) -> ListOffset {
@@ -1038,6 +1062,7 @@ impl StateInner {
         available_width: Option<Pixels>,
         available_height: Pixels,
         padding: &Edges<Pixels>,
+        allow_reuse: bool,
         render_item: &mut RenderItemFn,
         window: &mut Window,
         cx: &mut App,
@@ -1088,6 +1113,27 @@ impl StateInner {
                 && let Some(size) = item.size()
             {
                 (size, self.is_item_ready(item_index, cx))
+            } else if allow_reuse
+                && visible_height < available_height
+                && !(ix == 0 && self.scroll_anchor.is_some_and(|a| a.pending.is_some()))
+                && !item.contains_focused(window, cx)
+                && let Some(row) = self.row_cache.get_row(item_index)
+                && row.translatable
+                && self.is_item_ready(item_index, cx)
+            {
+                let row = row.clone();
+                let element_size = row.size;
+                item_layouts.push_back(ItemLayout {
+                    index: item_index,
+                    element: ListItemElement::Reused {
+                        row,
+                        new_origin: Point::default(),
+                        new_prepaint_range: PrepaintStateIndex::default()
+                            ..PrepaintStateIndex::default(),
+                    },
+                    size: element_size,
+                });
+                (element_size, true)
             } else {
                 let mut element = render_item(item_index, window, cx);
                 let element_size = element.layout_as_root(available_item_space, window, cx);
@@ -1107,7 +1153,14 @@ impl StateInner {
                 if visible_height < available_height {
                     item_layouts.push_back(ItemLayout {
                         index: item_index,
-                        element,
+                        element: ListItemElement::Fresh {
+                            element,
+                            origin: Point::default(),
+                            prepaint_range: PrepaintStateIndex::default()
+                                ..PrepaintStateIndex::default(),
+                            translatable: false,
+                            unclipped_y: false,
+                        },
                         size: element_size,
                     });
                     if item.contains_focused(window, cx) {
@@ -1139,22 +1192,51 @@ impl StateInner {
                 cursor.prev();
                 if let Some(item) = cursor.item() {
                     let item_index = cursor.start().0;
-                    let mut element = render_item(item_index, window, cx);
-                    let element_size = element.layout_as_root(available_item_space, window, cx);
-                    let ready = self.is_item_ready(item_index, cx);
-                    provisional |= !ready;
-                    rendered_height += element_size.height;
-                    measured_items.push_front(item.with_measurement(element_size, ready));
-                    item_layouts.push_front(ItemLayout {
-                        index: item_index,
-                        element,
-                        size: element_size,
-                    });
-                    if item.contains_focused(window, cx) {
-                        rendered_focused_item = true;
-                    }
-                    if preserve_anchor && provisional {
-                        break;
+                    if allow_reuse
+                        && !item.contains_focused(window, cx)
+                        && let Some(row) = self.row_cache.get_row(item_index)
+                        && row.translatable
+                        && self.is_item_ready(item_index, cx)
+                    {
+                        let row = row.clone();
+                        let element_size = row.size;
+                        rendered_height += element_size.height;
+                        measured_items.push_front(item.with_measurement(element_size, true));
+                        item_layouts.push_front(ItemLayout {
+                            index: item_index,
+                            element: ListItemElement::Reused {
+                                row,
+                                new_origin: Point::default(),
+                                new_prepaint_range: PrepaintStateIndex::default()
+                                    ..PrepaintStateIndex::default(),
+                            },
+                            size: element_size,
+                        });
+                    } else {
+                        let mut element = render_item(item_index, window, cx);
+                        let element_size = element.layout_as_root(available_item_space, window, cx);
+                        let ready = self.is_item_ready(item_index, cx);
+                        provisional |= !ready;
+                        rendered_height += element_size.height;
+                        measured_items.push_front(item.with_measurement(element_size, ready));
+                        item_layouts.push_front(ItemLayout {
+                            index: item_index,
+                            element: ListItemElement::Fresh {
+                                element,
+                                origin: Point::default(),
+                                prepaint_range: PrepaintStateIndex::default()
+                                    ..PrepaintStateIndex::default(),
+                                translatable: false,
+                                unclipped_y: false,
+                            },
+                            size: element_size,
+                        });
+                        if item.contains_focused(window, cx) {
+                            rendered_focused_item = true;
+                        }
+                        if preserve_anchor && provisional {
+                            break;
+                        }
                     }
                 } else {
                     break;
@@ -1251,7 +1333,14 @@ impl StateInner {
                     let size = element.layout_as_root(available_item_space, window, cx);
                     item_layouts.push_back(ItemLayout {
                         index: item_index,
-                        element,
+                        element: ListItemElement::Fresh {
+                            element,
+                            origin: Point::default(),
+                            prepaint_range: PrepaintStateIndex::default()
+                                ..PrepaintStateIndex::default(),
+                            translatable: false,
+                            unclipped_y: false,
+                        },
                         size,
                     });
                     break;
@@ -1264,6 +1353,8 @@ impl StateInner {
             max_item_width,
             scroll_top,
             item_layouts,
+            cache_key: None,
+            accessed_entities: FxHashSet::default(),
         }
     }
 
@@ -1285,97 +1376,219 @@ impl StateInner {
                 _ => {}
             }
 
-            let mut layout_response = self.layout_items(
-                Some(item_width),
-                bounds.size.height,
-                &padding,
-                render_item,
+            let effective_viewport = bounds.intersect(&window.content_mask().bounds);
+            let cache_key = ScrollRowCacheKey::capture(
+                effective_viewport,
+                item_width,
+                self.items.summary().count,
+                false,
                 window,
                 cx,
             );
+            let allow_reuse =
+                self.row_cache
+                    .can_reuse_frame(&cache_key, window.current_view(), window, cx);
+
+            let (mut layout_response, layout_accessed) = cx.detect_accessed_entities(|cx| {
+                self.layout_items(
+                    Some(item_width),
+                    bounds.size.height,
+                    &padding,
+                    allow_reuse,
+                    render_item,
+                    window,
+                    cx,
+                )
+            });
+            layout_response.cache_key = Some(cache_key);
+            layout_response.accessed_entities = layout_accessed;
 
             // Avoid honoring autoscroll requests from elements other than our children.
             window.take_autoscroll();
 
             // Only paint the visible items, if there is actually any space for them (taking padding into account)
             if bounds.size.height > padding.top + padding.bottom {
+                let mouse_pos = window.mouse_position();
+                let available_item_space = size(
+                    AvailableSpace::Definite(item_width),
+                    AvailableSpace::MinContent,
+                );
                 let mut item_origin = bounds.origin + Point::new(padding.left, padding.top);
                 item_origin.y -= layout_response.scroll_top.offset_in_item;
-                for item in &mut layout_response.item_layouts {
-                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                        item.element.prepaint_at(item_origin, window, cx);
-                    });
-
-                    if let Some(autoscroll_bounds) = window.take_autoscroll()
-                        && autoscroll
-                    {
-                        if autoscroll_bounds.top() < bounds.top() {
-                            let mut item_ix = item.index;
-                            let mut offset_in_item = autoscroll_bounds.top() - item_origin.y;
-
-                            // The requested top can sit above this item's own
-                            // top. Walk into earlier items so the offset stays
-                            // non-negative and no blank space appears above the
-                            // list.
-                            if offset_in_item < Pixels::ZERO {
-                                let mut cursor = self.items.cursor::<Count>(());
-                                cursor.seek(&Count(item_ix), Bias::Right);
-                                while offset_in_item < Pixels::ZERO {
-                                    cursor.prev();
-                                    let Some(prev_item) = cursor.item() else {
-                                        offset_in_item = Pixels::ZERO;
-                                        break;
+                let mut reused_any = false;
+                let (prepaint_res, prepaint_accessed) = cx.detect_accessed_entities(|cx| {
+                    for item in &mut layout_response.item_layouts {
+                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            let can_reuse_now = match &item.element {
+                                ListItemElement::Reused { row, .. } => {
+                                    self.row_cache.can_reuse_row(
+                                        row,
+                                        item_origin,
+                                        item.size,
+                                        effective_viewport,
+                                        mouse_pos,
+                                        window,
+                                    )
+                                }
+                                ListItemElement::Fresh { .. } => false,
+                            };
+                            if can_reuse_now {
+                                if let ListItemElement::Reused {
+                                    row,
+                                    new_origin,
+                                    new_prepaint_range,
+                                } = &mut item.element
+                                {
+                                    reused_any = true;
+                                    let delta = item_origin - row.origin;
+                                    let prepaint_start = window.prepaint_index();
+                                    window.reuse_prepaint_translated(
+                                        row.prepaint_range.clone(),
+                                        delta,
+                                        effective_viewport,
+                                        effective_viewport,
+                                    );
+                                    *new_origin = item_origin;
+                                    *new_prepaint_range = prepaint_start..window.prepaint_index();
+                                }
+                            } else {
+                                // If a candidate reused item was disqualified by edge clipping or
+                                // hover at its final origin, rebuild it fresh here.
+                                if matches!(item.element, ListItemElement::Reused { .. }) {
+                                    let mut element = render_item(item.index, window, cx);
+                                    let _size =
+                                        element.layout_as_root(available_item_space, window, cx);
+                                    item.element = ListItemElement::Fresh {
+                                        element,
+                                        origin: item_origin,
+                                        prepaint_range: PrepaintStateIndex::default()
+                                            ..PrepaintStateIndex::default(),
+                                        translatable: false,
+                                        unclipped_y: false,
                                     };
-                                    let size = prev_item.size().unwrap_or_else(|| {
-                                        let mut element = render_item(cursor.start().0, window, cx);
-                                        let item_available_size =
-                                            size(item_width.into(), AvailableSpace::MinContent);
-                                        element.layout_as_root(item_available_size, window, cx)
-                                    });
-                                    item_ix = cursor.start().0;
-                                    offset_in_item += size.height;
+                                }
+                                if let ListItemElement::Fresh {
+                                    element,
+                                    origin,
+                                    prepaint_range,
+                                    translatable,
+                                    unclipped_y,
+                                } = &mut item.element
+                                {
+                                    let had_focus = window.next_frame.focus.is_some();
+                                    let cbs_before = window.next_frame_callbacks_len();
+                                    let prepaint_start = window.prepaint_index();
+                                    let item_bounds = Bounds::new(item_origin, item.size);
+                                    let straddles_y = item_bounds.top() < effective_viewport.top()
+                                        || item_bounds.bottom() > effective_viewport.bottom();
+                                    let prepaint_unclipped =
+                                        straddles_y && item.size.height <= px(160.);
+                                    if prepaint_unclipped {
+                                        window.with_unclipped_scroll_prepaint(
+                                            item_bounds,
+                                            effective_viewport,
+                                            |window| element.prepaint_at(item_origin, window, cx),
+                                        );
+                                    } else {
+                                        element.prepaint_at(item_origin, window, cx);
+                                    }
+                                    let prepaint_end = window.prepaint_index();
+                                    let contains_focus =
+                                        !had_focus && window.next_frame.focus.is_some();
+                                    let added_callbacks =
+                                        window.next_frame_callbacks_len() != cbs_before;
+                                    *origin = item_origin;
+                                    *prepaint_range = prepaint_start..prepaint_end;
+                                    *translatable = !contains_focus
+                                        && !added_callbacks
+                                        && window.prepaint_range_is_translatable(prepaint_range);
+                                    *unclipped_y = prepaint_unclipped;
                                 }
                             }
+                        });
 
-                            return Err(ListOffset {
-                                item_ix,
-                                offset_in_item,
-                            });
-                        } else if autoscroll_bounds.bottom() > bounds.bottom() {
-                            let mut cursor = self.items.cursor::<Count>(());
-                            cursor.seek(&Count(item.index), Bias::Right);
-                            let mut height = bounds.size.height - padding.top - padding.bottom;
+                        if let Some(autoscroll_bounds) = window.take_autoscroll()
+                            && autoscroll
+                        {
+                            if autoscroll_bounds.top() < bounds.top() {
+                                let mut item_ix = item.index;
+                                let mut offset_in_item = autoscroll_bounds.top() - item_origin.y;
 
-                            // Account for the height of the element down until the autoscroll bottom.
-                            height -= autoscroll_bounds.bottom() - item_origin.y;
+                                // The requested top can sit above this item's own
+                                // top. Walk into earlier items so the offset stays
+                                // non-negative and no blank space appears above the
+                                // list.
+                                if offset_in_item < Pixels::ZERO {
+                                    let mut cursor = self.items.cursor::<Count>(());
+                                    cursor.seek(&Count(item_ix), Bias::Right);
+                                    while offset_in_item < Pixels::ZERO {
+                                        cursor.prev();
+                                        let Some(prev_item) = cursor.item() else {
+                                            offset_in_item = Pixels::ZERO;
+                                            break;
+                                        };
+                                        let size = prev_item.size().unwrap_or_else(|| {
+                                            let mut element =
+                                                render_item(cursor.start().0, window, cx);
+                                            let item_available_size =
+                                                size(item_width.into(), AvailableSpace::MinContent);
+                                            element.layout_as_root(item_available_size, window, cx)
+                                        });
+                                        item_ix = cursor.start().0;
+                                        offset_in_item += size.height;
+                                    }
+                                }
 
-                            // Keep decreasing the scroll top until we fill all the available space.
-                            while height > Pixels::ZERO {
-                                cursor.prev();
-                                let Some(item) = cursor.item() else { break };
-
-                                let size = item.size().unwrap_or_else(|| {
-                                    let mut item = render_item(cursor.start().0, window, cx);
-                                    let item_available_size =
-                                        size(item_width.into(), AvailableSpace::MinContent);
-                                    item.layout_as_root(item_available_size, window, cx)
+                                return Err(ListOffset {
+                                    item_ix,
+                                    offset_in_item,
                                 });
-                                height -= size.height;
+                            } else if autoscroll_bounds.bottom() > bounds.bottom() {
+                                let mut cursor = self.items.cursor::<Count>(());
+                                cursor.seek(&Count(item.index), Bias::Right);
+                                let mut height = bounds.size.height - padding.top - padding.bottom;
+
+                                // Account for the height of the element down until the autoscroll bottom.
+                                height -= autoscroll_bounds.bottom() - item_origin.y;
+
+                                // Keep decreasing the scroll top until we fill all the available space.
+                                while height > Pixels::ZERO {
+                                    cursor.prev();
+                                    let Some(item) = cursor.item() else { break };
+
+                                    let size = item.size().unwrap_or_else(|| {
+                                        let mut item = render_item(cursor.start().0, window, cx);
+                                        let item_available_size =
+                                            size(item_width.into(), AvailableSpace::MinContent);
+                                        item.layout_as_root(item_available_size, window, cx)
+                                    });
+                                    height -= size.height;
+                                }
+
+                                return Err(ListOffset {
+                                    item_ix: cursor.start().0,
+                                    offset_in_item: if height < Pixels::ZERO {
+                                        -height
+                                    } else {
+                                        Pixels::ZERO
+                                    },
+                                });
                             }
-
-                            return Err(ListOffset {
-                                item_ix: cursor.start().0,
-                                offset_in_item: if height < Pixels::ZERO {
-                                    -height
-                                } else {
-                                    Pixels::ZERO
-                                },
-                            });
                         }
-                    }
 
-                    item_origin.y += item.size.height;
+                        item_origin.y += item.size.height;
+                    }
+                    Ok(())
+                });
+                layout_response.accessed_entities.extend(prepaint_accessed);
+                if reused_any {
+                    cx.entities
+                        .extend_accessed(self.row_cache.accessed_entities.iter().copied());
+                    layout_response
+                        .accessed_entities
+                        .extend(self.row_cache.accessed_entities.iter().copied());
                 }
+                prepaint_res?;
             } else {
                 layout_response.item_layouts.clear();
             }
@@ -1496,6 +1709,7 @@ impl Element for List {
                         None,
                         available_height,
                         &padding,
+                        false,
                         &mut self.render_item,
                         window,
                         cx,
@@ -1644,9 +1858,85 @@ impl Element for List {
         });
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            for item in &mut prepaint.layout.item_layouts {
-                item.element.paint(window, cx);
-            }
+            let effective_viewport = window.content_mask().bounds;
+            let mut cached_rows = Vec::with_capacity(prepaint.layout.item_layouts.len());
+            let ((), paint_accessed) = cx.detect_accessed_entities(|cx| {
+                for item in prepaint.layout.item_layouts.drain(..) {
+                    match item.element {
+                        ListItemElement::Fresh {
+                            mut element,
+                            origin,
+                            prepaint_range,
+                            translatable,
+                            unclipped_y,
+                        } => {
+                            let item_bounds = Bounds::new(origin, item.size);
+                            let record_unclipped = translatable && unclipped_y;
+                            let cbs_before = window.next_frame_callbacks_len();
+                            let paint_start = window.paint_index();
+                            if record_unclipped {
+                                window.with_unclipped_scroll_paint(
+                                    item_bounds,
+                                    effective_viewport,
+                                    |window| element.paint(window, cx),
+                                );
+                            } else {
+                                element.paint(window, cx);
+                            }
+                            let paint_end = window.paint_index();
+                            let paint_range = paint_start..paint_end;
+                            let translatable = translatable
+                                && window.next_frame_callbacks_len() == cbs_before
+                                && window.paint_range_is_translatable(&paint_range);
+                            cached_rows.push(CachedRow {
+                                item_ix: item.index,
+                                origin,
+                                size: item.size,
+                                prepaint_range,
+                                paint_range,
+                                translatable,
+                                unclipped_y: record_unclipped && translatable,
+                            });
+                        }
+                        ListItemElement::Reused {
+                            row,
+                            new_origin,
+                            new_prepaint_range,
+                        } => {
+                            let delta = new_origin - row.origin;
+                            let paint_start = window.paint_index();
+                            window.reuse_paint_translated(
+                                row.paint_range,
+                                delta,
+                                effective_viewport,
+                                effective_viewport,
+                                row.unclipped_y,
+                            );
+                            let paint_end = window.paint_index();
+                            let paint_range = paint_start..paint_end;
+                            let translatable = window.paint_range_is_translatable(&paint_range);
+                            cached_rows.push(CachedRow {
+                                item_ix: item.index,
+                                origin: new_origin,
+                                size: item.size,
+                                prepaint_range: new_prepaint_range,
+                                paint_range,
+                                translatable,
+                                unclipped_y: row.unclipped_y && translatable,
+                            });
+                        }
+                    }
+                }
+            });
+            cached_rows.sort_unstable_by_key(|row| row.item_ix);
+            let mut accessed_entities = std::mem::take(&mut prepaint.layout.accessed_entities);
+            accessed_entities.extend(paint_accessed);
+            let mut state = self.state.0.borrow_mut();
+            state.row_cache.key = prepaint.layout.cache_key.take();
+            state.row_cache.painted_frame = window.frame_number;
+            state.row_cache.prev_mouse_pos = window.mouse_position();
+            state.row_cache.accessed_entities = accessed_entities;
+            state.row_cache.rows = cached_rows;
         });
     }
 }

@@ -3238,28 +3238,6 @@ where
                                 render_rows_count,
                                 cx.processor(
                                     move |table, visible_range: Range<usize>, window, cx| {
-                                        // Rows recompute it on their first prepaint
-                                        // after this render.
-                                        table.visible_body_cols = None;
-
-                                        table.load_more_if_need(
-                                            rows_count,
-                                            visible_range.end,
-                                            window,
-                                            cx,
-                                        );
-                                        table.update_visible_range_if_need(
-                                            visible_range.clone(),
-                                            rows_count,
-                                            Axis::Vertical,
-                                            window,
-                                            cx,
-                                        );
-
-                                        if visible_range.start >= rows_count {
-                                            table.scroll_to_row(rows_count.saturating_sub(1), cx);
-                                        }
-
                                         let mut items = Vec::with_capacity(
                                             visible_range.end.saturating_sub(visible_range.start),
                                         );
@@ -3282,6 +3260,30 @@ where
                                     },
                                 ),
                             )
+                            .on_visible_range(cx.processor(
+                                move |table, visible_range: Range<usize>, window, cx| {
+                                    // Rows recompute it on their first prepaint after this render.
+                                    table.visible_body_cols = None;
+
+                                    table.load_more_if_need(
+                                        rows_count,
+                                        visible_range.end,
+                                        window,
+                                        cx,
+                                    );
+                                    table.update_visible_range_if_need(
+                                        visible_range.clone(),
+                                        rows_count,
+                                        Axis::Vertical,
+                                        window,
+                                        cx,
+                                    );
+
+                                    if visible_range.start >= rows_count {
+                                        table.scroll_to_row(rows_count.saturating_sub(1), cx);
+                                    }
+                                },
+                            ))
                             .flex_grow_1()
                             .size_full()
                             .with_sizing_behavior(ListSizingBehavior::Auto)

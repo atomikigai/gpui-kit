@@ -945,6 +945,7 @@ pub struct App {
     // the tokio runtime. As any task attempting to spawn a blocking tokio task,
     // might panic.
     pub(crate) globals_by_type: TypeIdHashMap<Box<dyn Any>>,
+    pub(crate) dispatching_scroll_event: bool,
 
     // assets
     pub(crate) loading_assets: FxHashMap<(TypeId, u64), Box<dyn Any>>,
@@ -1047,6 +1048,7 @@ impl App {
                 asset_source,
                 http_client,
                 globals_by_type: Default::default(),
+                dispatching_scroll_event: false,
                 entities,
                 new_entity_observers: SubscriberSet::new(),
                 windows: SlotMap::with_key(),
@@ -3321,6 +3323,15 @@ impl App {
 
     /// Tell GPUI that an entity has changed and observers of it should be notified.
     pub fn notify(&mut self, entity_id: EntityId) {
+        let scroll_only = self.dispatching_scroll_event;
+        self.notify_inner(entity_id, scroll_only);
+    }
+
+    pub(crate) fn notify_non_scroll(&mut self, entity_id: EntityId) {
+        self.notify_inner(entity_id, false);
+    }
+
+    fn notify_inner(&mut self, entity_id: EntityId, scroll_only: bool) {
         let window_invalidators = mem::take(
             self.window_invalidators_by_entity
                 .entry(entity_id)
@@ -3348,7 +3359,11 @@ impl App {
             }
         } else {
             for invalidator in &live_invalidators {
-                invalidator.invalidate_view(entity_id, self);
+                if scroll_only {
+                    invalidator.invalidate_view_for_scroll(entity_id, self);
+                } else {
+                    invalidator.invalidate_view(entity_id, self);
+                }
             }
         }
 

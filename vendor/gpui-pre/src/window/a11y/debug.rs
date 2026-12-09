@@ -11,6 +11,7 @@ use collections::FxHashMap;
 use crate::{Pixels, SharedString, Size};
 
 #[derive(Default)]
+#[cfg_attr(not(any(debug_assertions, feature = "test-support")), allow(dead_code))]
 pub(crate) struct FrameDebugInfo {
     pub viewport_size: Size<Pixels>,
     pub scale_factor: f32,
@@ -19,6 +20,7 @@ pub(crate) struct FrameDebugInfo {
 
 struct CapturedFrame {
     rendered_at: String,
+    #[cfg_attr(not(any(debug_assertions, feature = "test-support")), allow(dead_code))]
     frame_number: u64,
     window_title: Option<SharedString>,
     node_count: usize,
@@ -60,6 +62,7 @@ pub(crate) struct A11yDebug {
     last_active_descendant: Option<NodeId>,
     /// Monotonic counter incremented on each captured frame, so a re-dump makes
     /// it obvious whether the tree actually refreshed.
+    #[cfg_attr(not(any(debug_assertions, feature = "test-support")), allow(dead_code))]
     frame_number: u64,
     /// Metadata about the most recently captured frame.
     last_frame: Option<CapturedFrame>,
@@ -68,6 +71,7 @@ pub(crate) struct A11yDebug {
 }
 
 impl A11yDebug {
+    #[cfg(any(debug_assertions, feature = "test-support"))]
     pub(crate) fn capture(
         &mut self,
         update: &TreeUpdate,

@@ -133,6 +133,7 @@ struct WindowInvalidatorInner {
     pub dirty: bool,
     pub draw_phase: DrawPhase,
     pub dirty_views: FxHashSet<EntityId>,
+    pub non_scroll_dirty_views: FxHashSet<EntityId>,
     pub update_count: usize,
     #[cfg(feature = "profiler")]
     pub frame_dirty: FrameDirtyAccumulator,
@@ -165,6 +166,7 @@ impl WindowInvalidator {
                 dirty: true,
                 draw_phase: DrawPhase::None,
                 dirty_views: FxHashSet::default(),
+                non_scroll_dirty_views: FxHashSet::default(),
                 update_count: 0,
                 #[cfg(feature = "profiler")]
                 frame_dirty: FrameDirtyAccumulator::default(),
@@ -174,9 +176,20 @@ impl WindowInvalidator {
     }
 
     pub fn invalidate_view(&self, entity: EntityId, cx: &mut App) -> bool {
+        self.invalidate_view_inner(entity, true, cx)
+    }
+
+    pub fn invalidate_view_for_scroll(&self, entity: EntityId, cx: &mut App) -> bool {
+        self.invalidate_view_inner(entity, false, cx)
+    }
+
+    fn invalidate_view_inner(&self, entity: EntityId, non_scroll: bool, cx: &mut App) -> bool {
         let mut inner = self.inner.borrow_mut();
         inner.update_count += 1;
         inner.dirty_views.insert(entity);
+        if non_scroll {
+            inner.non_scroll_dirty_views.insert(entity);
+        }
         if inner.draw_phase == DrawPhase::None {
             #[cfg(feature = "profiler")]
             let dirty_at = Self::record_frame_dirty(&mut inner);
@@ -272,6 +285,14 @@ impl WindowInvalidator {
 
     pub fn replace_views(&self, views: FxHashSet<EntityId>) {
         self.inner.borrow_mut().dirty_views = views;
+    }
+
+    pub fn take_non_scroll_views(&self) -> FxHashSet<EntityId> {
+        mem::take(&mut self.inner.borrow_mut().non_scroll_dirty_views)
+    }
+
+    pub fn replace_non_scroll_views(&self, views: FxHashSet<EntityId>) {
+        self.inner.borrow_mut().non_scroll_dirty_views = views;
     }
 
     pub fn not_drawing(&self) -> bool {
@@ -1065,6 +1086,8 @@ pub(crate) struct Frame {
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
+    pub(crate) scroll_unclipped_hitbox_masks: Vec<(usize, ContentMask<Pixels>)>,
+    pub(crate) hover_sensitive_bounds: Vec<Bounds<Pixels>>,
     pub(crate) window_control_hitboxes: Vec<(WindowControlArea, Hitbox)>,
     pub(crate) deferred_draws: Vec<DeferredDraw>,
     pub(crate) input_handlers: Vec<Option<PlatformInputHandler>>,
@@ -1084,6 +1107,7 @@ pub(crate) struct Frame {
 #[derive(Clone, Default)]
 pub(crate) struct PrepaintStateIndex {
     hitboxes_index: usize,
+    pub(crate) hover_bounds_index: usize,
     tooltips_index: usize,
     deferred_draws_index: usize,
     dispatch_tree_index: usize,
@@ -1124,6 +1148,8 @@ impl Frame {
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
+            scroll_unclipped_hitbox_masks: Vec::new(),
+            hover_sensitive_bounds: Vec::new(),
             window_control_hitboxes: Vec::new(),
             deferred_draws: Vec::new(),
             input_handlers: Vec::new(),
@@ -1155,6 +1181,8 @@ impl Frame {
         self.tooltip_requests.clear();
         self.cursor_styles.clear();
         self.hitboxes.clear();
+        self.scroll_unclipped_hitbox_masks.clear();
+        self.hover_sensitive_bounds.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
         self.tab_stops.clear();
@@ -1284,6 +1312,7 @@ pub struct Window {
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
     pub(crate) dirty_views: FxHashSet<EntityId>,
+    pub(crate) non_scroll_dirty_views: FxHashSet<EntityId>,
     focus_listeners: SingleSubscriberSet<AnyWindowFocusListener>,
     pub(crate) focus_lost_listeners: SingleSubscriberSet<AnyObserver>,
     focus_lost_path: SmallVec<[FocusId; 8]>,
@@ -1317,6 +1346,8 @@ pub struct Window {
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
     pub(crate) refreshing: bool,
+    pub(crate) full_refresh: bool,
+    pub(crate) frame_number: u64,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
     focus_enabled: bool,
@@ -2526,6 +2557,7 @@ impl Window {
             next_tooltip_id: TooltipId::default(),
             tooltip_bounds: None,
             dirty_views: FxHashSet::default(),
+            non_scroll_dirty_views: FxHashSet::default(),
             focus_listeners: SingleSubscriberSet::new(),
             focus_lost_listeners: SingleSubscriberSet::new(),
             focus_lost_path: SmallVec::new(),
@@ -2558,6 +2590,8 @@ impl Window {
             long_press_timer: None,
             long_press_capture: None,
             refreshing: false,
+            full_refresh: false,
+            frame_number: 0,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
             focus_enabled: true,
@@ -2796,8 +2830,21 @@ impl Window {
     pub fn refresh(&mut self) {
         if self.invalidator.not_drawing() {
             self.refreshing = true;
+            self.full_refresh = true;
             self.invalidator.set_dirty(true);
         }
+    }
+
+    /// Marks `view` dirty because a scroll container's offset changed.
+    ///
+    /// Unlike a normal `cx.notify`, a scroll-only invalidation lets `UniformList`
+    /// and `List` reuse prepaint and paint output for rows whose data did not change.
+    pub(crate) fn notify_scroll(&self, view: EntityId, cx: &mut App) {
+        self.invalidator.invalidate_view_for_scroll(view, cx);
+    }
+
+    pub(crate) fn next_frame_callbacks_len(&self) -> usize {
+        self.next_frame_callbacks.borrow().len()
     }
 
     /// Close this window.
@@ -3908,6 +3955,7 @@ impl Window {
     /// the contents of the new [`Scene`], use [`Self::present`].
     #[profiling::function]
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+        self.frame_number = self.frame_number.wrapping_add(1).max(1);
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
         #[cfg(feature = "profiler")]
@@ -3963,6 +4011,7 @@ impl Window {
             }
         }
         self.dirty_views.clear();
+        self.non_scroll_dirty_views.clear();
         self.next_frame.window_active = self.active.get();
 
         // Register requested input handler with the platform window.
@@ -4046,6 +4095,7 @@ impl Window {
         self.record_entities_accessed(cx);
         self.reset_cursor_style(cx);
         self.refreshing = false;
+        self.full_refresh = false;
         self.invalidator.set_phase(DrawPhase::None);
         // Focus listeners may move focus (e.g. a dock forwarding focus to its active
         // panel). `Window::focus` suppresses `refresh` while a draw is in progress, so
@@ -4090,6 +4140,11 @@ impl Window {
             self.mark_view_dirty(entity);
         }
         self.invalidator.replace_views(views);
+        let mut non_scroll = self.invalidator.take_non_scroll_views();
+        for entity in non_scroll.drain() {
+            self.non_scroll_dirty_views.insert(entity);
+        }
+        self.invalidator.replace_non_scroll_views(non_scroll);
     }
 
     #[profiling::function]
@@ -4516,6 +4571,7 @@ impl Window {
     pub(crate) fn prepaint_index(&self) -> PrepaintStateIndex {
         PrepaintStateIndex {
             hitboxes_index: self.next_frame.hitboxes.len(),
+            hover_bounds_index: self.next_frame.hover_sensitive_bounds.len(),
             tooltips_index: self.next_frame.tooltip_requests.len(),
             deferred_draws_index: self.next_frame.deferred_draws.len(),
             dispatch_tree_index: self.next_frame.dispatch_tree.len(),
@@ -4532,6 +4588,12 @@ impl Window {
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
                 .iter()
                 .cloned(),
+        );
+        self.next_frame.hover_sensitive_bounds.extend(
+            self.rendered_frame.hover_sensitive_bounds
+                [range.start.hover_bounds_index..range.end.hover_bounds_index]
+                .iter()
+                .copied(),
         );
         self.next_frame.tooltip_requests.extend(
             self.rendered_frame.tooltip_requests
@@ -4643,6 +4705,221 @@ impl Window {
         self.next_frame.scene.replay(
             range.start.scene_index..range.end.scene_index,
             &self.rendered_frame.scene,
+        );
+    }
+
+    pub(crate) fn prepaint_range_is_translatable(&self, range: &Range<PrepaintStateIndex>) -> bool {
+        range.start.tooltips_index == range.end.tooltips_index
+            && range.start.deferred_draws_index == range.end.deferred_draws_index
+    }
+
+    pub(crate) fn paint_range_is_translatable(&self, range: &Range<PaintIndex>) -> bool {
+        range.start.input_handlers_index == range.end.input_handlers_index
+            && self
+                .next_frame
+                .scene
+                .range_is_translatable(range.start.scene_index..range.end.scene_index)
+    }
+
+    /// Prepaints a scroll list item with its full vertical bounds as the active
+    /// `content_mask` so inner overflow containers keep their real masks for future
+    /// translated scroll replay, then clips the emitted hitboxes to `viewport_clip`.
+    pub(crate) fn with_unclipped_scroll_prepaint<R>(
+        &mut self,
+        item_bounds: Bounds<Pixels>,
+        viewport_clip: Bounds<Pixels>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let expanded = Bounds::from_corners(
+            point(
+                viewport_clip.left(),
+                viewport_clip.top().min(item_bounds.top()),
+            ),
+            point(
+                viewport_clip.right(),
+                viewport_clip.bottom().max(item_bounds.bottom()),
+            ),
+        );
+        let start_hitbox = self.next_frame.hitboxes.len();
+        self.content_mask_stack
+            .push(ContentMask { bounds: expanded });
+        let result = f(self);
+        self.content_mask_stack.pop();
+        for idx in start_hitbox..self.next_frame.hitboxes.len() {
+            let hb = &mut self.next_frame.hitboxes[idx];
+            let clipped = hb.content_mask.bounds.intersect(&viewport_clip);
+            if clipped != hb.content_mask.bounds {
+                self.next_frame
+                    .scroll_unclipped_hitbox_masks
+                    .push((idx, hb.content_mask));
+                hb.content_mask = ContentMask { bounds: clipped };
+            }
+        }
+        result
+    }
+
+    pub(crate) fn reuse_prepaint_translated(
+        &mut self,
+        range: Range<PrepaintStateIndex>,
+        delta: Point<Pixels>,
+        prev_viewport: Bounds<Pixels>,
+        new_viewport: Bounds<Pixels>,
+    ) {
+        self.a11y.replay_ops_translated(
+            range.start.a11y_ops_index..range.end.a11y_ops_index,
+            delta,
+            self.scale_factor,
+        );
+        for prev_idx in range.start.hitboxes_index..range.end.hitboxes_index {
+            let mut hitbox = self.rendered_frame.hitboxes[prev_idx].clone();
+            hitbox.bounds.origin += delta;
+            let new_idx = self.next_frame.hitboxes.len();
+            if let Ok(pos) = self
+                .rendered_frame
+                .scroll_unclipped_hitbox_masks
+                .binary_search_by_key(&prev_idx, |(i, _)| *i)
+            {
+                let mut unclipped = self.rendered_frame.scroll_unclipped_hitbox_masks[pos].1;
+                let horiz = crate::scene::translate_content_mask(
+                    unclipped,
+                    prev_viewport,
+                    new_viewport,
+                    delta,
+                );
+                unclipped.bounds.origin.x = horiz.bounds.origin.x;
+                unclipped.bounds.size.width = horiz.bounds.size.width;
+                unclipped.bounds.origin.y += delta.y;
+                let clipped = unclipped.bounds.intersect(&new_viewport);
+                if clipped != unclipped.bounds {
+                    self.next_frame
+                        .scroll_unclipped_hitbox_masks
+                        .push((new_idx, unclipped));
+                }
+                hitbox.content_mask = ContentMask { bounds: clipped };
+            } else {
+                hitbox.content_mask = crate::scene::translate_content_mask(
+                    hitbox.content_mask,
+                    prev_viewport,
+                    new_viewport,
+                    delta,
+                );
+            }
+            self.next_frame.hitboxes.push(hitbox);
+        }
+        self.next_frame.hover_sensitive_bounds.extend(
+            self.rendered_frame.hover_sensitive_bounds
+                [range.start.hover_bounds_index..range.end.hover_bounds_index]
+                .iter()
+                .map(|bounds| {
+                    let mut bounds = *bounds;
+                    bounds.origin += delta;
+                    bounds
+                }),
+        );
+        self.next_frame.accessed_element_states.extend(
+            self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
+                ..range.end.accessed_element_states_index]
+                .iter()
+                .map(|(id, type_id)| (id.clone(), *type_id)),
+        );
+        self.text_system
+            .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
+
+        let reused_subtree = self.next_frame.dispatch_tree.reuse_subtree(
+            range.start.dispatch_tree_index..range.end.dispatch_tree_index,
+            &mut self.rendered_frame.dispatch_tree,
+            self.focus,
+        );
+
+        if reused_subtree.contains_focus() {
+            self.next_frame.focus = self.focus;
+        }
+    }
+
+    /// Paints an item with its full vertical bounds as the active `content_mask` so
+    /// off-screen glyphs and quads are recorded for future translated scroll replay,
+    /// while `Scene::scroll_clip_mask` enforces the real `viewport_clip` on GPU emission.
+    pub(crate) fn with_unclipped_scroll_paint<R>(
+        &mut self,
+        item_bounds: Bounds<Pixels>,
+        viewport_clip: Bounds<Pixels>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let expanded = Bounds::from_corners(
+            point(
+                viewport_clip.left(),
+                viewport_clip.top().min(item_bounds.top()),
+            ),
+            point(
+                viewport_clip.right(),
+                viewport_clip.bottom().max(item_bounds.bottom()),
+            ),
+        );
+        let prev_clip = self.next_frame.scene.scroll_clip_mask;
+        self.next_frame.scene.scroll_clip_mask = Some(viewport_clip.scale(self.scale_factor));
+        self.content_mask_stack
+            .push(ContentMask { bounds: expanded });
+        let result = f(self);
+        self.content_mask_stack.pop();
+        self.next_frame.scene.scroll_clip_mask = prev_clip;
+        result
+    }
+
+    pub(crate) fn reuse_paint_translated(
+        &mut self,
+        range: Range<PaintIndex>,
+        delta: Point<Pixels>,
+        prev_viewport: Bounds<Pixels>,
+        new_viewport: Bounds<Pixels>,
+        unclipped_y: bool,
+    ) {
+        #[cfg(any(test, feature = "test-support"))]
+        for (selector, bounds) in &self.rendered_frame.debug_bounds_records
+            [range.start.debug_bounds_index..range.end.debug_bounds_index]
+        {
+            let mut bounds = *bounds;
+            bounds.origin += delta;
+            self.next_frame
+                .record_debug_bounds(selector.clone(), bounds);
+        }
+        self.next_frame.cursor_styles.extend(
+            self.rendered_frame.cursor_styles
+                [range.start.cursor_styles_index..range.end.cursor_styles_index]
+                .iter()
+                .cloned(),
+        );
+        self.next_frame.mouse_listeners.extend(
+            self.rendered_frame.mouse_listeners
+                [range.start.mouse_listeners_index..range.end.mouse_listeners_index]
+                .iter_mut()
+                .map(|listener| listener.take()),
+        );
+        self.next_frame.a11y_action_listeners.extend(
+            self.rendered_frame.a11y_action_listeners
+                [range.start.a11y_action_listeners_index..range.end.a11y_action_listeners_index]
+                .iter_mut()
+                .map(|listener| listener.take()),
+        );
+        self.next_frame.accessed_element_states.extend(
+            self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
+                ..range.end.accessed_element_states_index]
+                .iter()
+                .map(|(id, type_id)| (id.clone(), *type_id)),
+        );
+        self.next_frame.tab_stops.replay(
+            &self.rendered_frame.tab_stops.insertion_history
+                [range.start.tab_handle_index..range.end.tab_handle_index],
+        );
+
+        self.text_system
+            .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
+        self.next_frame.scene.replay_translated(
+            range.start.scene_index..range.end.scene_index,
+            &self.rendered_frame.scene,
+            delta.scale(self.scale_factor),
+            prev_viewport.scale(self.scale_factor),
+            new_viewport.scale(self.scale_factor),
+            unclipped_y,
         );
     }
 
@@ -6493,6 +6770,10 @@ impl Window {
             PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) => event,
         };
 
+        let was_dispatching_scroll = std::mem::replace(
+            &mut cx.dispatching_scroll_event,
+            matches!(&event, PlatformInput::Scroll(_)),
+        );
         if let Some(any_mouse_event) = event.mouse_event() {
             self.dispatch_mouse_event(any_mouse_event, cx);
         } else if let Some(any_key_event) = event.keyboard_event() {
@@ -6500,6 +6781,7 @@ impl Window {
         } else if let Some(touch_event) = event.touch_event() {
             self.dispatch_touch_event(touch_event, cx);
         }
+        cx.dispatching_scroll_event = was_dispatching_scroll;
         if let PlatformInput::LongPress(long_press) = &event {
             match long_press.phase {
                 crate::TouchPhase::Started if !self.default_prevented => {

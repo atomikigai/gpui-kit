@@ -342,6 +342,70 @@ impl A11y {
         }
     }
 
+    pub(crate) fn replay_ops_translated(
+        &mut self,
+        range: std::ops::Range<usize>,
+        delta: Point<Pixels>,
+        scale_factor: f32,
+    ) {
+        if !self.is_active() || range.is_empty() {
+            return;
+        }
+        let dx = (delta.x.0 * scale_factor) as f64;
+        let dy = (delta.y.0 * scale_factor) as f64;
+        let translate_node = |node: &mut accesskit::Node| {
+            if let Some(mut rect) = node.bounds() {
+                rect.x0 += dx;
+                rect.x1 += dx;
+                rect.y0 += dy;
+                rect.y1 += dy;
+                node.set_bounds(rect);
+            }
+        };
+        let end = range.end.min(self.prev_ops.len());
+        for ix in range.start..end {
+            let mut op = self.prev_ops[ix].clone();
+            match &mut op {
+                A11yPrepaintOp::Push { id, node, bounds } => {
+                    bounds.origin += delta;
+                    translate_node(node);
+                    self.node_bounds.insert(*id, *bounds);
+                    self.nodes.push(*id, node.clone());
+                }
+                A11yPrepaintOp::PushLeaf { id, node } => {
+                    translate_node(node);
+                    self.nodes.push_leaf(*id, node.clone());
+                }
+                A11yPrepaintOp::ReplaceCurrent { node } => {
+                    if let Some(current) = self.nodes.current_node_mut() {
+                        let children = current.children().to_vec();
+                        let mut updated = node.clone();
+                        updated.set_children(children);
+                        *current = updated;
+                    }
+                }
+                A11yPrepaintOp::Pop => {
+                    self.nodes.pop();
+                }
+                A11yPrepaintOp::SetFocusable { id, focus_id } => {
+                    self.focus_ids.insert(*id, *focus_id);
+                }
+                A11yPrepaintOp::SetFocus { id } => {
+                    if self.nodes.has_node(*id) {
+                        self.last_focus_without_node = None;
+                        self.nodes.set_focus(*id);
+                    }
+                }
+                A11yPrepaintOp::SetActiveDescendant { id } => {
+                    if self.nodes.has_node(*id) && self.nodes.focus_is_ancestor_of_current() {
+                        self.nodes.set_active_descendant(*id);
+                    }
+                }
+            }
+            self.ops.push(op);
+        }
+    }
+
     pub(crate) fn note_inactive_frame(&mut self) {
         self.prev_active = false;
         self.prev_ops.clear();
@@ -420,17 +484,18 @@ impl A11y {
     }
 
     /// Finalize the tree and produce a [`TreeUpdate`] for the platform adapter.
-    pub(crate) fn end_frame(&mut self, frame: debug::FrameDebugInfo) -> TreeUpdate {
+    pub(crate) fn end_frame(&mut self, _frame: debug::FrameDebugInfo) -> TreeUpdate {
         let update = self.nodes.finalize();
         std::mem::swap(&mut self.prev_ops, &mut self.ops);
         self.ops.clear();
         self.prev_active = true;
+        #[cfg(any(debug_assertions, feature = "test-support"))]
         self.debug.capture(
             &update,
             self.nodes.focus,
             self.nodes.active_descendant,
             self.window_title.as_ref(),
-            frame,
+            _frame,
         );
         #[cfg(debug_assertions)]
         self.debug.capture_node_info(&self.nodes.node_info);

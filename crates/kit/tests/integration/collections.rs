@@ -1719,3 +1719,327 @@ fn a_tree_without_a_menu_leaves_right_clicks_to_the_menu_around_it(cx: &mut Test
     );
     assert_eq!(labels, ["Refresh"]);
 }
+
+#[gpui_kit::test]
+fn uniform_list_scroll_reuses_unchanged_rows_and_invalidates_on_notify(cx: &mut TestAppContext) {
+    use gpui_kit::{
+        ListSizingBehavior, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, ScrollDelta,
+        ScrollEvent, ScrollSource, TouchPhase, UniformListScrollHandle, uniform_list,
+    };
+    use std::{cell::RefCell, rc::Rc};
+
+    struct ScrollableRows {
+        handle: UniformListScrollHandle,
+        built: Rc<RefCell<Vec<usize>>>,
+        clicked: Rc<RefCell<Vec<usize>>>,
+        version: usize,
+    }
+
+    impl Render for ScrollableRows {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let built = self.built.clone();
+            let clicked = self.clicked.clone();
+            let version = self.version;
+            uniform_list(
+                "reused-uniform-list",
+                100,
+                cx.processor(move |_, range: Range<usize>, _, _| {
+                    range
+                        .map(|ix| {
+                            built.borrow_mut().push(ix);
+                            let clicked = clicked.clone();
+                            div()
+                                .id(("u-row", ix))
+                                .debug_selector(move || format!("u-row-{ix}"))
+                                .h(px(24.))
+                                .w_full()
+                                .on_click(move |_, _, _| clicked.borrow_mut().push(ix))
+                                .child(format!("Row {ix} v{version}"))
+                        })
+                        .collect()
+                }),
+            )
+            .size_full()
+            .with_sizing_behavior(ListSizingBehavior::Auto)
+            .track_scroll(&self.handle)
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let built = Rc::new(RefCell::new(Vec::new()));
+    let clicked = Rc::new(RefCell::new(Vec::new()));
+    let (handle, content) = common::open_window(cx, Some(size(px(320.), px(240.))), |_, cx| {
+        let built = built.clone();
+        let clicked = clicked.clone();
+        cx.new(|_| ScrollableRows {
+            handle: UniformListScrollHandle::new(),
+            built,
+            clicked,
+            version: 0,
+        })
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        built.borrow_mut().clear();
+
+        // Scroll down by 48 px (2 rows) with pointer over the top of the list (row 0 / row 2).
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollEvent {
+                position: point(px(10.), px(10.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-48.))),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::default(),
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+
+        let built_on_scroll = built.borrow().clone();
+        // Interior rows (3..9) must be reused rather than rebuilt.
+        for ix in 3..9 {
+            assert!(
+                !built_on_scroll.contains(&ix),
+                "expected row {ix} to be reused on scroll, built={built_on_scroll:?}"
+            );
+        }
+        // Newly entering rows (10, 11) must be built.
+        assert!(built_on_scroll.contains(&10));
+        assert!(built_on_scroll.contains(&11));
+
+        // Row 5 started at y=120..144 and translated by -48px to y=72..96.
+        // Clicking at y=84 must hit row 5's translated hitbox.
+        let click_pos = point(px(50.), px(84.));
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: click_pos,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: click_pos,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+        assert_eq!(*clicked.borrow(), vec![5]);
+
+        // A non-scroll entity notification must invalidate the row cache and rebuild all visible rows.
+        built.borrow_mut().clear();
+        content.update(cx, |this, cx| {
+            this.version = 1;
+            cx.notify();
+        });
+        window.draw(cx).clear(cx);
+        let built_on_notify = built.borrow().clone();
+        for ix in 2..12 {
+            assert!(
+                built_on_notify.contains(&ix),
+                "expected row {ix} to rebuild after cx.notify(), built={built_on_notify:?}"
+            );
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn list_scroll_reuses_unchanged_items_and_invalidates_on_splice(cx: &mut TestAppContext) {
+    use gpui_kit::{
+        ListAlignment, ListState as GpuiListState, MouseButton, MouseDownEvent, MouseUpEvent,
+        PlatformInput, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, list,
+    };
+    use std::{cell::RefCell, rc::Rc};
+
+    struct ScrollableList {
+        state: GpuiListState,
+        built: Rc<RefCell<Vec<usize>>>,
+        clicked: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for ScrollableList {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let built = self.built.clone();
+            let clicked = self.clicked.clone();
+            list(self.state.clone(), move |ix, _, _| {
+                built.borrow_mut().push(ix);
+                let clicked = clicked.clone();
+                div()
+                    .id(("l-item", ix))
+                    .debug_selector(move || format!("l-item-{ix}"))
+                    .h(px(30.))
+                    .w_full()
+                    .on_click(move |_, _, _| clicked.borrow_mut().push(ix))
+                    .child(format!("Message {ix}"))
+                    .into_any_element()
+            })
+            .size_full()
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let built = Rc::new(RefCell::new(Vec::new()));
+    let clicked = Rc::new(RefCell::new(Vec::new()));
+    let (handle, content) = common::open_window(cx, Some(size(px(320.), px(240.))), |_, cx| {
+        let built = built.clone();
+        let clicked = clicked.clone();
+        cx.new(|_| ScrollableList {
+            state: GpuiListState::new(50, ListAlignment::Top, px(200.)),
+            built,
+            clicked,
+        })
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        built.borrow_mut().clear();
+
+        // Scroll down by 60 px (2 items) with pointer near the top.
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollEvent {
+                position: point(px(10.), px(10.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-60.))),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::default(),
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+
+        let built_on_scroll = built.borrow().clone();
+        for ix in 3..7 {
+            assert!(
+                !built_on_scroll.contains(&ix),
+                "expected list item {ix} to be reused on scroll, built={built_on_scroll:?}"
+            );
+        }
+        assert!(built_on_scroll.contains(&8));
+        assert!(built_on_scroll.contains(&9));
+
+        // Item 4 started at y=120..150 and translated by -60px to y=60..90.
+        // Clicking at y=75 must hit item 4's translated hitbox.
+        let click_pos = point(px(50.), px(75.));
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: click_pos,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: click_pos,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+        assert_eq!(*clicked.borrow(), vec![4]);
+
+        // Splicing an item must clear the row cache and rebuild visible items.
+        built.borrow_mut().clear();
+        content.update(cx, |this, cx| {
+            this.state.splice(4..5, 1);
+            cx.notify();
+        });
+        window.draw(cx).clear(cx);
+        assert!(built.borrow().contains(&4));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn data_table_scroll_reuses_unchanged_rows_on_vertical_scroll(cx: &mut TestAppContext) {
+    use gpui_kit::{PlatformInput, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase};
+    use std::{cell::RefCell, rc::Rc};
+
+    struct CountingTable {
+        rendered_cells: Rc<RefCell<Vec<(usize, usize)>>>,
+    }
+
+    impl TableDelegate for CountingTable {
+        fn columns_count(&self, _: &App) -> usize {
+            4
+        }
+
+        fn rows_count(&self, _: &App) -> usize {
+            100
+        }
+
+        fn column(&self, col_ix: usize, _: &App) -> Column {
+            Column::new(format!("c{col_ix}"), format!("Col {col_ix}")).width(px(120.))
+        }
+
+        fn render_td(
+            &mut self,
+            row_ix: usize,
+            col_ix: usize,
+            _: &mut Window,
+            _: &mut Context<TableState<Self>>,
+        ) -> impl IntoElement {
+            self.rendered_cells.borrow_mut().push((row_ix, col_ix));
+            format!("r{row_ix} c{col_ix}")
+        }
+    }
+
+    struct View {
+        table: Entity<TableState<CountingTable>>,
+    }
+
+    impl Render for View {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(DataTable::new(&self.table))
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let rendered_cells = Rc::new(RefCell::new(Vec::new()));
+    let (handle, _) = common::open_window(cx, Some(size(px(520.), px(360.))), |window, cx| {
+        let rendered_cells = rendered_cells.clone();
+        cx.new(|cx| View {
+            table: cx.new(|cx| TableState::new(CountingTable { rendered_cells }, window, cx)),
+        })
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let initial_rows: std::collections::HashSet<usize> =
+            rendered_cells.borrow().iter().map(|(r, _)| *r).collect();
+        assert!(initial_rows.len() >= 6, "expected multiple visible rows, got {initial_rows:?}");
+        rendered_cells.borrow_mut().clear();
+
+        // Scroll vertically over the top of the table body.
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollEvent {
+                position: point(px(100.), px(60.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-64.))),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::default(),
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+
+        let rebuilt_rows: std::collections::HashSet<usize> =
+            rendered_cells.borrow().iter().map(|(r, _)| *r).collect();
+        // Most interior rows should be reused rather than having their cells rendered again.
+        assert!(
+            rebuilt_rows.len() < initial_rows.len(),
+            "expected DataTable vertical scroll to reuse rows: rebuilt={rebuilt_rows:?} vs initial={initial_rows:?}"
+        );
+    })
+    .unwrap();
+}

@@ -5,15 +5,19 @@
 //! elements with uniform height.
 
 use crate::{
-    AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, Entity,
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, Entity, EntityId,
     GlobalElementId, Hitbox, InspectorElementId, InteractiveElement, Interactivity, IntoElement,
-    IsZero, LayoutId, ListSizingBehavior, Overflow, Pixels, Point, ScrollHandle, Size,
-    StyleRefinement, Styled, Window, point, px, size,
+    IsZero, LayoutId, ListSizingBehavior, Overflow, Pixels, Point, PrepaintStateIndex,
+    ScrollHandle, Size, StyleRefinement, Styled, Window, point, px, size,
 };
+use collections::FxHashSet;
 use smallvec::SmallVec;
 use std::{cell::RefCell, cmp, ops::Range, rc::Rc};
 
-use super::ListHorizontalSizingBehavior;
+use super::{
+    ListHorizontalSizingBehavior,
+    scroll_row_cache::{CachedRow, ScrollRowCache, ScrollRowCacheKey},
+};
 
 /// uniform_list provides lazy rendering for a set of items that are of uniform height.
 /// When rendered into a container with overflow-y: hidden and a fixed (or max) height,
@@ -42,6 +46,7 @@ where
         item_count,
         item_to_measure_index: 0,
         render_items: Box::new(render_range),
+        on_visible_range: None,
         decorations: Vec::new(),
         interactivity: Interactivity {
             element_id: Some(id),
@@ -61,6 +66,7 @@ pub struct UniformList {
     render_items: Box<
         dyn for<'a> Fn(Range<usize>, &'a mut Window, &'a mut App) -> SmallVec<[AnyElement; 64]>,
     >,
+    on_visible_range: Option<Box<dyn FnMut(Range<usize>, &mut Window, &mut App)>>,
     decorations: Vec<Box<dyn UniformListDecoration>>,
     interactivity: Interactivity,
     scroll_handle: Option<UniformListScrollHandle>,
@@ -68,10 +74,30 @@ pub struct UniformList {
     horizontal_sizing_behavior: ListHorizontalSizingBehavior,
 }
 
+enum UniformListItem {
+    Fresh {
+        item_ix: usize,
+        origin: Point<Pixels>,
+        size: Size<Pixels>,
+        element: AnyElement,
+        prepaint_range: Range<PrepaintStateIndex>,
+        translatable: bool,
+        unclipped_y: bool,
+    },
+    Reused {
+        row: CachedRow,
+        new_origin: Point<Pixels>,
+        new_prepaint_range: Range<PrepaintStateIndex>,
+    },
+}
+
 /// Frame state used by the [UniformList].
 pub struct UniformListFrameState {
-    items: SmallVec<[AnyElement; 32]>,
+    measured_item_size: Option<Size<Pixels>>,
+    items: SmallVec<[UniformListItem; 32]>,
     decorations: SmallVec<[AnyElement; 2]>,
+    cache_key: Option<ScrollRowCacheKey>,
+    accessed_entities: FxHashSet<EntityId>,
 }
 
 /// A handle for controlling the scroll position of a uniform list.
@@ -280,7 +306,10 @@ impl Element for UniformList {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let max_items = self.item_count;
-        let item_size = self.measure_item(None, window, cx);
+        let measured_item_size = match self.sizing_behavior {
+            ListSizingBehavior::Infer => Some(self.measure_item(None, window, cx)),
+            ListSizingBehavior::Auto => None,
+        };
         let layout_id = self.interactivity.request_layout(
             global_id,
             inspector_id,
@@ -288,6 +317,7 @@ impl Element for UniformList {
             cx,
             |style, window, cx| match self.sizing_behavior {
                 ListSizingBehavior::Infer => {
+                    let item_size = measured_item_size.unwrap_or_default();
                     window.with_text_style(style.text_style().cloned(), |window| {
                         window.request_keyed_measured_layout(
                             style,
@@ -323,8 +353,11 @@ impl Element for UniformList {
         (
             layout_id,
             UniformListFrameState {
+                measured_item_size,
                 items: SmallVec::new(),
                 decorations: SmallVec::new(),
+                cache_key: None,
+                accessed_entities: FxHashSet::default(),
             },
         )
     }
@@ -357,7 +390,31 @@ impl Element for UniformList {
             ListHorizontalSizingBehavior::Unconstrained
         );
 
-        let longest_item_size = self.measure_item(None, window, cx);
+        let current_view = window.current_view();
+        let prev_cache = global_id.and_then(|id| {
+            window.with_element_state::<ScrollRowCache, _>(id, |state, _| {
+                (state, ScrollRowCache::default())
+            })
+        });
+
+        let longest_item_size = if let Some(size) = frame_state.measured_item_size {
+            size
+        } else if let Some(cached) = prev_cache.as_ref().and_then(|cache| {
+            let key = cache.key.as_ref()?;
+            let valid = cache.painted_frame != 0
+                && cache.painted_frame + 1 == window.frame_number
+                && !window.full_refresh
+                && !window.non_scroll_dirty_views.contains(&current_view)
+                && key.scale_factor_bits == window.scale_factor().to_bits()
+                && key.rem_size == window.rem_size()
+                && key.item_count == self.item_count;
+            valid.then_some(cache.measured_item_size).flatten()
+        }) {
+            cached
+        } else {
+            self.measure_item(None, window, cx)
+        };
+        frame_state.measured_item_size = Some(longest_item_size);
         let content_width = if can_scroll_horizontally {
             padded_bounds.size.width.max(longest_item_size.width)
         } else {
@@ -482,36 +539,178 @@ impl Element for UniformList {
 
                     let visible_range = first_visible_element_ix
                         ..cmp::min(last_visible_element_ix, self.item_count);
-
-                    let items = if y_flipped {
-                        let flipped_range = self.item_count.saturating_sub(visible_range.end)
-                            ..self.item_count.saturating_sub(visible_range.start);
-                        let mut items = (self.render_items)(flipped_range, window, cx);
-                        items.reverse();
-                        items
+                    let logical_visible_range = if y_flipped {
+                        self.item_count.saturating_sub(visible_range.end)
+                            ..self.item_count.saturating_sub(visible_range.start)
                     } else {
-                        (self.render_items)(visible_range.clone(), window, cx)
+                        visible_range.clone()
                     };
+
+                    if let Some(on_visible_range) = &mut self.on_visible_range {
+                        on_visible_range(logical_visible_range.clone(), window, cx);
+                    }
+
+                    let available_width = if can_scroll_horizontally {
+                        padded_bounds.size.width + scroll_offset.x.abs()
+                    } else {
+                        padded_bounds.size.width
+                    };
+                    let item_size = size(available_width, item_height);
+                    let available_space = size(
+                        AvailableSpace::Definite(available_width),
+                        AvailableSpace::Definite(item_height),
+                    );
+                    let mouse_pos = window.mouse_position();
 
                     let content_mask = ContentMask { bounds };
                     window.with_content_mask(Some(content_mask), |window| {
-                        for (mut item, ix) in items.into_iter().zip(visible_range.clone()) {
-                            let item_top = item_height_f64 * ix as f64 - scroll_top;
+                        let effective_viewport = window.content_mask().bounds;
+                        let cache_key = ScrollRowCacheKey::capture(
+                            effective_viewport,
+                            available_width,
+                            self.item_count,
+                            y_flipped,
+                            window,
+                            cx,
+                        );
+                        let can_reuse = prev_cache.as_ref().is_some_and(|cache| {
+                            cache.can_reuse_frame(&cache_key, current_view, window, cx)
+                        });
+                        frame_state.cache_key = Some(cache_key);
+
+                        let count = visible_range.len();
+                        let mut slots: SmallVec<[(usize, Point<Pixels>, Option<CachedRow>); 32]> =
+                            SmallVec::with_capacity(count);
+
+                        for display_ix in visible_range.clone() {
+                            let logical_ix = if y_flipped {
+                                self.item_count - 1 - display_ix
+                            } else {
+                                display_ix
+                            };
+                            let item_top = item_height_f64 * display_ix as f64 - scroll_top;
                             let item_origin = padded_bounds.origin
                                 + point(scroll_offset.x, Pixels::from(item_top));
-
-                            let available_width = if can_scroll_horizontally {
-                                padded_bounds.size.width + scroll_offset.x.abs()
+                            let reused = if can_reuse
+                                && let Some(cache) = prev_cache.as_ref()
+                                && let Some(row) = cache.get_row(logical_ix)
+                                && cache.can_reuse_row(
+                                    row,
+                                    item_origin,
+                                    item_size,
+                                    effective_viewport,
+                                    mouse_pos,
+                                    window,
+                                ) {
+                                Some(row.clone())
                             } else {
-                                padded_bounds.size.width
+                                None
                             };
-                            let available_space = size(
-                                AvailableSpace::Definite(available_width),
-                                AvailableSpace::Definite(item_height),
-                            );
-                            item.layout_as_root(available_space, window, cx);
-                            item.prepaint_at(item_origin, window, cx);
-                            frame_state.items.push(item);
+                            slots.push((logical_ix, item_origin, reused));
+                        }
+
+                        // Build only the contiguous ranges of rows that could not be reused.
+                        let mut built: SmallVec<[Option<AnyElement>; 32]> =
+                            SmallVec::with_capacity(count);
+                        built.resize_with(count, || None);
+
+                        let mut slot_pos = 0;
+                        while slot_pos < count {
+                            if slots[slot_pos].2.is_some() {
+                                slot_pos += 1;
+                                continue;
+                            }
+                            let run_start = slot_pos;
+                            while slot_pos < count && slots[slot_pos].2.is_none() {
+                                slot_pos += 1;
+                            }
+                            let run_end = slot_pos;
+                            let (render_range, reverse) = if y_flipped {
+                                let lo = slots[run_end - 1].0;
+                                let hi = slots[run_start].0 + 1;
+                                (lo..hi, true)
+                            } else {
+                                let lo = slots[run_start].0;
+                                let hi = slots[run_end - 1].0 + 1;
+                                (lo..hi, false)
+                            };
+                            let mut items = (self.render_items)(render_range, window, cx);
+                            if reverse {
+                                items.reverse();
+                            }
+                            for (dst, item) in built[run_start..run_end].iter_mut().zip(items) {
+                                *dst = Some(item);
+                            }
+                        }
+
+                        let mut reused_any = false;
+                        let ((), prepaint_accessed) = cx.detect_accessed_entities(|cx| {
+                            for ((logical_ix, item_origin, reused), fresh) in
+                                slots.into_iter().zip(built.into_iter())
+                            {
+                                if let Some(row) = reused {
+                                    reused_any = true;
+                                    let delta = item_origin - row.origin;
+                                    let prepaint_start = window.prepaint_index();
+                                    window.reuse_prepaint_translated(
+                                        row.prepaint_range.clone(),
+                                        delta,
+                                        effective_viewport,
+                                        effective_viewport,
+                                    );
+                                    let prepaint_end = window.prepaint_index();
+                                    frame_state.items.push(UniformListItem::Reused {
+                                        row,
+                                        new_origin: item_origin,
+                                        new_prepaint_range: prepaint_start..prepaint_end,
+                                    });
+                                } else if let Some(mut item) = fresh {
+                                    let had_focus = window.next_frame.focus.is_some();
+                                    let cbs_before = window.next_frame_callbacks_len();
+                                    let prepaint_start = window.prepaint_index();
+                                    let item_bounds = Bounds::new(item_origin, item_size);
+                                    let straddles_y = item_bounds.top() < effective_viewport.top()
+                                        || item_bounds.bottom() > effective_viewport.bottom();
+                                    let prepaint_unclipped =
+                                        straddles_y && item_size.height <= px(160.);
+                                    item.layout_as_root(available_space, window, cx);
+                                    if prepaint_unclipped {
+                                        window.with_unclipped_scroll_prepaint(
+                                            item_bounds,
+                                            effective_viewport,
+                                            |window| item.prepaint_at(item_origin, window, cx),
+                                        );
+                                    } else {
+                                        item.prepaint_at(item_origin, window, cx);
+                                    }
+                                    let prepaint_end = window.prepaint_index();
+                                    let contains_focus =
+                                        !had_focus && window.next_frame.focus.is_some();
+                                    let added_callbacks =
+                                        window.next_frame_callbacks_len() != cbs_before;
+                                    let prepaint_range = prepaint_start..prepaint_end;
+                                    let translatable = !contains_focus
+                                        && !added_callbacks
+                                        && window.prepaint_range_is_translatable(&prepaint_range);
+                                    frame_state.items.push(UniformListItem::Fresh {
+                                        item_ix: logical_ix,
+                                        origin: item_origin,
+                                        size: item_size,
+                                        element: item,
+                                        prepaint_range,
+                                        translatable,
+                                        unclipped_y: prepaint_unclipped,
+                                    });
+                                }
+                            }
+                        });
+                        frame_state.accessed_entities = prepaint_accessed;
+                        if reused_any && let Some(cache) = prev_cache.as_ref() {
+                            cx.entities
+                                .extend_accessed(cache.accessed_entities.iter().copied());
+                            frame_state
+                                .accessed_entities
+                                .extend(cache.accessed_entities.iter().copied());
                         }
 
                         let bounds =
@@ -560,11 +759,103 @@ impl Element for UniformList {
             window,
             cx,
             |_, window, cx| {
-                for item in &mut request_layout.items {
-                    item.paint(window, cx);
-                }
+                let viewport_mask = window.content_mask().bounds;
+                let mut cached_rows = Vec::with_capacity(request_layout.items.len());
+                let ((), paint_accessed) = cx.detect_accessed_entities(|cx| {
+                    for item in request_layout.items.drain(..) {
+                        match item {
+                            UniformListItem::Fresh {
+                                item_ix,
+                                origin,
+                                size,
+                                mut element,
+                                prepaint_range,
+                                translatable,
+                                unclipped_y,
+                            } => {
+                                let item_bounds = Bounds::new(origin, size);
+                                let record_unclipped = translatable && unclipped_y;
+                                let cbs_before = window.next_frame_callbacks_len();
+                                let paint_start = window.paint_index();
+                                if record_unclipped {
+                                    window.with_unclipped_scroll_paint(
+                                        item_bounds,
+                                        viewport_mask,
+                                        |window| element.paint(window, cx),
+                                    );
+                                } else {
+                                    element.paint(window, cx);
+                                }
+                                let paint_end = window.paint_index();
+                                let paint_range = paint_start..paint_end;
+                                let translatable = translatable
+                                    && window.next_frame_callbacks_len() == cbs_before
+                                    && window.paint_range_is_translatable(&paint_range);
+                                cached_rows.push(CachedRow {
+                                    item_ix,
+                                    origin,
+                                    size,
+                                    prepaint_range,
+                                    paint_range,
+                                    translatable,
+                                    unclipped_y: record_unclipped && translatable,
+                                });
+                            }
+                            UniformListItem::Reused {
+                                row,
+                                new_origin,
+                                new_prepaint_range,
+                            } => {
+                                let delta = new_origin - row.origin;
+                                let paint_start = window.paint_index();
+                                window.reuse_paint_translated(
+                                    row.paint_range,
+                                    delta,
+                                    viewport_mask,
+                                    viewport_mask,
+                                    row.unclipped_y,
+                                );
+                                let paint_end = window.paint_index();
+                                let paint_range = paint_start..paint_end;
+                                let translatable = window.paint_range_is_translatable(&paint_range);
+                                cached_rows.push(CachedRow {
+                                    item_ix: row.item_ix,
+                                    origin: new_origin,
+                                    size: row.size,
+                                    prepaint_range: new_prepaint_range,
+                                    paint_range,
+                                    translatable,
+                                    unclipped_y: row.unclipped_y && translatable,
+                                });
+                            }
+                        }
+                    }
+                });
+                let mut accessed_entities = std::mem::take(&mut request_layout.accessed_entities);
+                accessed_entities.extend(paint_accessed);
                 for decoration in &mut request_layout.decorations {
                     decoration.paint(window, cx);
+                }
+
+                if let Some(id) = global_id {
+                    cached_rows.sort_unstable_by_key(|row| row.item_ix);
+                    let cache_key = request_layout.cache_key.take();
+                    let measured_item_size = request_layout.measured_item_size;
+                    let painted_frame = window.frame_number;
+                    let prev_mouse_pos = window.mouse_position();
+                    window.with_element_state::<ScrollRowCache, _>(id, |_, _| {
+                        (
+                            (),
+                            ScrollRowCache {
+                                key: cache_key,
+                                painted_frame,
+                                prev_mouse_pos,
+                                measured_item_size,
+                                accessed_entities,
+                                rows: cached_rows,
+                            },
+                        )
+                    });
                 }
             },
         )
@@ -648,6 +939,16 @@ impl UniformList {
     /// Adds a decoration element to the list.
     pub fn with_decoration(mut self, decoration: impl UniformListDecoration + 'static) -> Self {
         self.decorations.push(Box::new(decoration));
+        self
+    }
+
+    /// Registers a callback invoked with the full visible item range during prepaint,
+    /// even when unchanged rows are reused across scroll frames.
+    pub fn on_visible_range(
+        mut self,
+        f: impl FnMut(Range<usize>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_visible_range = Some(Box::new(f));
         self
     }
 

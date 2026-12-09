@@ -67,6 +67,9 @@ pub struct Scene {
     animations: Vec<SpriteAnimation>,
     /// Cortana: persistent sort buffers reused across frames for O(N) counting sort without per-frame allocation.
     sort_scratch: SortScratch,
+    /// When set, `try_insert_primitive` records unclipped primitives in `paint_operations`
+    /// (for translated scroll replay) while clipping emitted GPU primitives to this mask.
+    pub(crate) scroll_clip_mask: Option<Bounds<ScaledPixels>>,
 }
 
 #[expect(missing_docs)]
@@ -86,6 +89,7 @@ impl Scene {
         self.surfaces.clear();
         self.native_views.clear();
         self.animations.clear();
+        self.scroll_clip_mask = None;
     }
 
     /// Inserts a sprite that [`Self::advance_animations`] keeps moving. The
@@ -169,7 +173,10 @@ impl Scene {
                 .insert(layer.bounds, layer.max_kind, layer.max_shared_kind);
         for index in layer.primitives.into_iter().flatten() {
             if let PaintOperation::Primitive(primitive) = &self.paint_operations[index] {
-                let primitive = primitive.clone();
+                let mut primitive = primitive.clone();
+                if let Some(clip) = self.scroll_clip_mask {
+                    primitive.clip_content_mask(&clip);
+                }
                 self.push_primitive(primitive, order);
             }
         }
@@ -187,7 +194,10 @@ impl Scene {
             let PaintOperation::Primitive(primitive) = &self.paint_operations[index] else {
                 continue;
             };
-            let primitive = primitive.clone();
+            let mut primitive = primitive.clone();
+            if let Some(clip) = self.scroll_clip_mask {
+                primitive.clip_content_mask(&clip);
+            }
             if primitive.kind() == PrimitiveKind::NativeView {
                 self.insert_layer_part(std::mem::take(&mut part));
                 self.insert_layer_part(vec![primitive]);
@@ -225,6 +235,40 @@ impl Scene {
 
     /// Returns whether the primitive was kept, rather than clipped away.
     fn try_insert_primitive(&mut self, primitive: Primitive) -> bool {
+        if let Some(clip) = self.scroll_clip_mask {
+            let mut clipped = primitive.clone();
+            clipped.clip_content_mask(&clip);
+            let clipped_bounds = clipped.clipped_bounds();
+            if clipped_bounds.is_empty() {
+                self.paint_operations
+                    .push(PaintOperation::Primitive(primitive));
+                return false;
+            }
+
+            let kind = clipped.kind();
+            if let Some(&layer) = self.layer_stack.last()
+                && let Some(layer) = self.layers.get_mut(layer)
+            {
+                layer.bounds = layer.bounds.join(&clipped_bounds);
+                layer.max_kind = layer.max_kind.max(kind);
+                layer.max_shared_kind = layer.max_shared_kind.min(kind.max_shared_kind());
+                layer.has_native_view |= kind == PrimitiveKind::NativeView;
+                let index = self.paint_operations.len();
+                match layer.primitives.last_mut() {
+                    Some(range) if range.end == index => range.end += 1,
+                    _ => layer.primitives.push(index..index + 1),
+                }
+            } else {
+                let order =
+                    self.primitive_bounds
+                        .insert(clipped_bounds, kind, kind.max_shared_kind());
+                self.push_primitive(clipped, order);
+            }
+            self.paint_operations
+                .push(PaintOperation::Primitive(primitive));
+            return true;
+        }
+
         let clipped_bounds = primitive.clipped_bounds();
         if clipped_bounds.is_empty() {
             return false;
@@ -303,6 +347,117 @@ impl Scene {
                 PaintOperation::EndLayer => self.pop_layer(),
             }
         }
+    }
+
+    /// Returns whether every paint operation in `range` can be translated cleanly by a
+    /// scroll offset without re-binning paths, moving platform native views, or
+    /// transforming non-axis-aligned/animated sprites.
+    pub(crate) fn range_is_translatable(&self, range: Range<usize>) -> bool {
+        let unit = TransformationMatrix::unit();
+        for operation in &self.paint_operations[range] {
+            if let PaintOperation::Primitive(primitive) = operation {
+                match primitive {
+                    Primitive::Path(_) | Primitive::NativeView(_) => return false,
+                    Primitive::MonochromeSprite(sprite)
+                        if sprite.animation != SpriteAnimationId::NONE
+                            || sprite.transformation != unit =>
+                    {
+                        return false;
+                    }
+                    Primitive::SubpixelSprite(sprite) if sprite.transformation != unit => {
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        true
+    }
+
+    /// Replays `range` from `prev_scene`, translating all primitive bounds by `delta` and
+    /// adjusting content masks against `prev_viewport` / `new_viewport`.
+    /// When `unclipped_y` is true, primitives were recorded with unclipped vertical masks
+    /// and GPU clipping is enforced via `scroll_clip_mask`.
+    pub(crate) fn replay_translated(
+        &mut self,
+        range: Range<usize>,
+        prev_scene: &Scene,
+        delta: Point<ScaledPixels>,
+        prev_viewport: Bounds<ScaledPixels>,
+        new_viewport: Bounds<ScaledPixels>,
+        unclipped_y: bool,
+    ) {
+        let prev_clip = self.scroll_clip_mask;
+        if unclipped_y {
+            self.scroll_clip_mask = Some(new_viewport);
+        }
+        let translate_mask = |mut mask: ContentMask<ScaledPixels>| {
+            if unclipped_y {
+                let horiz = translate_content_mask(mask, prev_viewport, new_viewport, delta);
+                mask.bounds.origin.x = horiz.bounds.origin.x;
+                mask.bounds.size.width = horiz.bounds.size.width;
+                mask.bounds.origin.y += delta.y;
+                mask
+            } else {
+                translate_content_mask(mask, prev_viewport, new_viewport, delta)
+            }
+        };
+        for operation in &prev_scene.paint_operations[range] {
+            match operation {
+                PaintOperation::Primitive(primitive) => {
+                    let translated = match primitive {
+                        Primitive::Shadow(shadow) => {
+                            let mut shadow = *shadow;
+                            shadow.bounds.origin += delta;
+                            shadow.shape_bounds.origin += delta;
+                            shadow.content_mask = translate_mask(shadow.content_mask);
+                            Primitive::Shadow(shadow)
+                        }
+                        Primitive::Quad(quad) => {
+                            let mut quad = *quad;
+                            quad.bounds.origin += delta;
+                            quad.content_mask = translate_mask(quad.content_mask);
+                            Primitive::Quad(quad)
+                        }
+                        Primitive::Underline(underline) => {
+                            let mut underline = *underline;
+                            underline.bounds.origin += delta;
+                            underline.content_mask = translate_mask(underline.content_mask);
+                            Primitive::Underline(underline)
+                        }
+                        Primitive::MonochromeSprite(sprite) => {
+                            let mut sprite = *sprite;
+                            sprite.bounds.origin += delta;
+                            sprite.content_mask = translate_mask(sprite.content_mask);
+                            Primitive::MonochromeSprite(sprite)
+                        }
+                        Primitive::SubpixelSprite(sprite) => {
+                            let mut sprite = *sprite;
+                            sprite.bounds.origin += delta;
+                            sprite.content_mask = translate_mask(sprite.content_mask);
+                            Primitive::SubpixelSprite(sprite)
+                        }
+                        Primitive::PolychromeSprite(sprite) => {
+                            let mut sprite = *sprite;
+                            sprite.bounds.origin += delta;
+                            sprite.content_mask = translate_mask(sprite.content_mask);
+                            Primitive::PolychromeSprite(sprite)
+                        }
+                        Primitive::Surface(surface) => {
+                            let mut surface = surface.clone();
+                            surface.bounds.origin += delta;
+                            surface.content_mask = translate_mask(surface.content_mask);
+                            Primitive::Surface(surface)
+                        }
+                        Primitive::Path(_) | Primitive::NativeView(_) => primitive.clone(),
+                    };
+                    self.insert_primitive(translated);
+                }
+                PaintOperation::StartLayer => self.push_layer(),
+                PaintOperation::EndLayer => self.pop_layer(),
+            }
+        }
+        self.scroll_clip_mask = prev_clip;
     }
 
     pub fn finish(&mut self) {
@@ -448,6 +603,61 @@ impl Scene {
 }
 
 /// Persistent scratch buffers reused across frames so `Scene::finish` does not allocate.
+///
+/// Translates a content mask inside a scrolling viewport by `delta`.
+///
+/// Edges that matched `prev_viewport` came from the enclosing scroll viewport and
+/// track `new_viewport`; strictly interior edges came from an inner clip inside the
+/// scrolled item and move with the item by `delta` before intersecting `new_viewport`.
+pub(crate) fn translate_content_mask<T>(
+    old_mask: ContentMask<T>,
+    prev_viewport: Bounds<T>,
+    new_viewport: Bounds<T>,
+    delta: Point<T>,
+) -> ContentMask<T>
+where
+    T: Copy
+        + std::fmt::Debug
+        + Default
+        + PartialEq
+        + PartialOrd
+        + std::ops::Add<Output = T>
+        + std::ops::Sub<Output = T>
+        + crate::Half,
+{
+    let old = old_mask.bounds;
+    let left = if old.origin.x == prev_viewport.origin.x {
+        new_viewport.origin.x
+    } else {
+        old.origin.x + delta.x
+    };
+    let top = if old.origin.y == prev_viewport.origin.y {
+        new_viewport.origin.y
+    } else {
+        old.origin.y + delta.y
+    };
+    let old_right = old.origin.x + old.size.width;
+    let prev_right = prev_viewport.origin.x + prev_viewport.size.width;
+    let new_right = new_viewport.origin.x + new_viewport.size.width;
+    let right = if old_right == prev_right {
+        new_right
+    } else {
+        old_right + delta.x
+    };
+    let old_bottom = old.origin.y + old.size.height;
+    let prev_bottom = prev_viewport.origin.y + prev_viewport.size.height;
+    let new_bottom = new_viewport.origin.y + new_viewport.size.height;
+    let bottom = if old_bottom == prev_bottom {
+        new_bottom
+    } else {
+        old_bottom + delta.y
+    };
+    ContentMask {
+        bounds: Bounds::from_corners(crate::point(left, top), crate::point(right, bottom))
+            .intersect(&new_viewport),
+    }
+}
+
 #[derive(Default)]
 struct SortScratch {
     permutation: Permutation,
@@ -692,6 +902,21 @@ impl Primitive {
             Primitive::Surface(surface) => &surface.content_mask,
             Primitive::NativeView(native_view) => &native_view.content_mask,
         }
+    }
+
+    pub(crate) fn clip_content_mask(&mut self, clip: &Bounds<ScaledPixels>) {
+        let mask = match self {
+            Primitive::Shadow(shadow) => &mut shadow.content_mask,
+            Primitive::Quad(quad) => &mut quad.content_mask,
+            Primitive::Path(path) => &mut path.paint.content_mask,
+            Primitive::Underline(underline) => &mut underline.content_mask,
+            Primitive::MonochromeSprite(sprite) => &mut sprite.content_mask,
+            Primitive::SubpixelSprite(sprite) => &mut sprite.content_mask,
+            Primitive::PolychromeSprite(sprite) => &mut sprite.content_mask,
+            Primitive::Surface(surface) => &mut surface.content_mask,
+            Primitive::NativeView(native_view) => &mut native_view.content_mask,
+        };
+        mask.bounds = mask.bounds.intersect(clip);
     }
 }
 

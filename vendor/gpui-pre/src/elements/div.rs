@@ -2483,6 +2483,14 @@ impl Interactivity {
                             } else {
                                 None
                             };
+                            if self.hover_style.is_some()
+                                || self.group_hover_style.is_some()
+                                || self.hover_listener.is_some()
+                                || self.tooltip_builder.is_some()
+                                || self.group.is_some()
+                            {
+                                window.next_frame.hover_sensitive_bounds.push(bounds);
+                            }
 
                             let scroll_offset =
                                 self.clamp_scroll_position(bounds, &style, window, cx);
@@ -3489,7 +3497,7 @@ impl Interactivity {
                     scroll_offset.y += delta_y;
                     scroll_offset.x += delta_x;
                     if *scroll_offset != old_scroll_offset {
-                        cx.notify(current_view);
+                        window.notify_scroll(current_view, cx);
                     }
                 }
             });

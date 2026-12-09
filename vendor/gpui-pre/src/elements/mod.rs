@@ -7,6 +7,7 @@ mod div;
 mod image_cache;
 mod img;
 mod list;
+pub(crate) mod scroll_row_cache;
 mod surface;
 mod svg;
 mod text;
