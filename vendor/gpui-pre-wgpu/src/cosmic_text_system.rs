@@ -59,6 +59,14 @@ struct CosmicTextSystemState {
     font_ids_by_family_cache: HashMap<FontKey, SmallVec<[FontId; 4]>>,
     system_font_fallback: String,
     missing_glyph_sink: Option<Arc<dyn MissingGlyphSink>>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    lazy_system_fonts: bool,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    queried_families: collections::HashSet<String>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    queried_fallback_chars: collections::HashSet<(char, bool)>,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    loaded_font_paths: collections::HashSet<std::path::PathBuf>,
 }
 
 struct LoadedFont {
@@ -129,6 +137,14 @@ impl CosmicTextSystem {
     }
 
     pub fn new(system_font_fallback: &str) -> Self {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        let (font_system, lazy_system_fonts) =
+            if crate::fontconfig_loader::Fontconfig::get().is_some() {
+                (FontSystem::new_empty(), true)
+            } else {
+                (FontSystem::new(), false)
+            };
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
         let font_system = FontSystem::new();
 
         Self(RwLock::new(CosmicTextSystemState {
@@ -141,6 +157,14 @@ impl CosmicTextSystem {
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            lazy_system_fonts,
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            queried_families: collections::HashSet::default(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            queried_fallback_chars: collections::HashSet::default(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            loaded_font_paths: collections::HashSet::default(),
         }))
     }
 
@@ -160,6 +184,14 @@ impl CosmicTextSystem {
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            lazy_system_fonts: false,
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            queried_families: collections::HashSet::default(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            queried_fallback_chars: collections::HashSet::default(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            loaded_font_paths: collections::HashSet::default(),
         }))
     }
 }
@@ -174,14 +206,19 @@ impl PlatformTextSystem for CosmicTextSystem {
     }
 
     fn all_font_names(&self) -> Vec<String> {
-        let mut result = self
-            .0
-            .read()
+        let state = self.0.read();
+        let mut result = state
             .font_system
             .db()
             .faces()
             .filter_map(|face| face.families.first().map(|family| family.0.clone()))
             .collect_vec();
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if state.lazy_system_fonts
+            && let Some(fc) = crate::fontconfig_loader::Fontconfig::get()
+        {
+            result.extend(fc.all_family_names());
+        }
         result.sort_unstable();
         result.dedup();
         result
@@ -382,15 +419,29 @@ impl CosmicTextSystemState {
             _ => Arc::from(Vec::new()),
         };
 
-        let name = gpui::font_name_with_fallbacks(name, &self.system_font_fallback);
+        let resolved_name = gpui::font_name_with_fallbacks(name, &self.system_font_fallback);
 
-        let families = self
+        let mut families = self
             .font_system
             .db()
             .faces()
-            .filter(|face| face.families.iter().any(|family| *name == family.0))
+            .filter(|face| face.families.iter().any(|family| *resolved_name == family.0))
             .map(|face| (face.id, face.post_script_name.clone()))
             .collect::<SmallVec<[_; 4]>>();
+
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if families.is_empty() {
+            let owned = resolved_name.to_owned();
+            if self.load_lazy_family(&owned) {
+                families = self
+                    .font_system
+                    .db()
+                    .faces()
+                    .filter(|face| face.families.iter().any(|family| owned == family.0))
+                    .map(|face| (face.id, face.post_script_name.clone()))
+                    .collect::<SmallVec<[_; 4]>>();
+            }
+        }
 
         let cosmic_features = cosmic_font_features(features)?;
 
@@ -764,6 +815,34 @@ impl CosmicTextSystemState {
             cosmic_text::Hinting::Disabled,
         );
 
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if self.lazy_system_fonts
+            && layout_lines
+                .first()
+                .is_some_and(|layout| layout.glyphs.iter().any(|glyph| glyph.glyph_id == 0))
+            && self.load_lazy_fallbacks_for_missing(text, &layout_lines[0])
+        {
+            let line = ShapeLine::new(
+                &mut self.font_system,
+                text,
+                &attrs_list,
+                cosmic_text::Shaping::Advanced,
+                4,
+            );
+            layout_lines.clear();
+            line.layout_to_buffer(
+                &mut self.scratch,
+                f32::from(font_size),
+                None,
+                cosmic_text::Wrap::None,
+                Ellipsize::None,
+                None,
+                &mut layout_lines,
+                None,
+                cosmic_text::Hinting::Disabled,
+            );
+        }
+
         let Some(layout) = layout_lines.first() else {
             return LineLayout {
                 font_size,
@@ -922,6 +1001,60 @@ impl CosmicTextSystemState {
         } else {
             FallbackFontClass::Proportional
         }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn load_lazy_family(&mut self, name: &str) -> bool {
+        if !self.lazy_system_fonts || !self.queried_families.insert(name.to_owned()) {
+            return false;
+        }
+        let Some(fc) = crate::fontconfig_loader::Fontconfig::get() else {
+            return false;
+        };
+        let mut loaded_any = false;
+        for path in fc.files_for_family(name) {
+            if self.loaded_font_paths.insert(path.clone())
+                && self.font_system.db_mut().load_font_file(&path).is_ok()
+            {
+                loaded_any = true;
+            }
+        }
+        loaded_any
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn load_lazy_fallbacks_for_missing(
+        &mut self,
+        text: &str,
+        layout: &cosmic_text::LayoutLine,
+    ) -> bool {
+        let Some(fc) = crate::fontconfig_loader::Fontconfig::get() else {
+            return false;
+        };
+        let mut loaded_any = false;
+        for glyph in &layout.glyphs {
+            if glyph.glyph_id != 0 {
+                continue;
+            }
+            let Some(ch) = text.get(glyph.start..).and_then(|rest| rest.chars().next()) else {
+                continue;
+            };
+            if ch.is_control() {
+                continue;
+            }
+            let prefer_monospace = self.fallback_font_class(Some(FontId(glyph.metadata)))
+                == FallbackFontClass::Monospace;
+            if !self.queried_fallback_chars.insert((ch, prefer_monospace)) {
+                continue;
+            }
+            if let Some(path) = fc.file_for_char(ch, prefer_monospace)
+                && self.loaded_font_paths.insert(path.clone())
+                && self.font_system.db_mut().load_font_file(&path).is_ok()
+            {
+                loaded_any = true;
+            }
+        }
+        loaded_any
     }
 }
 

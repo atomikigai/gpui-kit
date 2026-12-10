@@ -7,8 +7,8 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::{Deref, DerefMut};
 use fontdb::{FaceInfo, Query, Style};
-use skrifa::raw::{ReadError, TableProvider as _};
 use skrifa::MetadataProvider;
+use skrifa::raw::{ReadError, TableProvider as _};
 
 // re-export fontdb and harfrust
 pub use fontdb;
@@ -190,6 +190,20 @@ impl FontSystem {
     /// called once, and the resulting [`FontSystem`] should be shared.
     pub fn new() -> Self {
         Self::new_with_fonts(core::iter::empty())
+    }
+
+    /// Create a new [`FontSystem`] with an empty font database and the system locale,
+    /// without eagerly scanning all system font directories.
+    pub fn new_empty() -> Self {
+        let locale = Self::get_locale();
+        log::debug!("Locale: {locale}");
+
+        let mut db = fontdb::Database::new();
+        db.set_monospace_family("Noto Sans Mono");
+        db.set_sans_serif_family("Open Sans");
+        db.set_serif_family("DejaVu Serif");
+
+        Self::new_with_locale_and_db_and_fallback(locale, db, PlatformFallback)
     }
 
     /// Create a new [`FontSystem`] with a pre-specified set of fonts.

@@ -1,5 +1,7 @@
 #![recursion_limit = "256"]
 mod cosmic_text_system;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod fontconfig_loader;
 mod wgpu_atlas;
 mod wgpu_context;
 mod wgpu_renderer;
