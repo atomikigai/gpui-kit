@@ -163,10 +163,35 @@ impl Window {
         rendering: GlyphRunRendering,
         content_mask: ContentMask<ScaledPixels>,
     ) -> Result<()> {
+        let final_color = color.opacity(self.element_opacity());
+        let scale_factor = self.scale_factor();
+        self.paint_glyph_in_run_precomputed(
+            origin,
+            font_id,
+            glyph_id,
+            font_size,
+            final_color,
+            scale_factor,
+            rendering,
+            content_mask,
+        )
+    }
+
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    fn paint_glyph_in_run_precomputed(
+        &mut self,
+        origin: Point<Pixels>,
+        font_id: FontId,
+        glyph_id: GlyphId,
+        font_size: Pixels,
+        final_color: Hsla,
+        scale_factor: f32,
+        rendering: GlyphRunRendering,
+        content_mask: ContentMask<ScaledPixels>,
+    ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
-        let element_opacity = self.element_opacity();
-        let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
         let (integer_origin, subpixel_variant) = quantize_origin(glyph_origin);
@@ -231,7 +256,7 @@ impl Window {
                     pad: 0,
                     bounds,
                     content_mask,
-                    color: color.opacity(element_opacity),
+                    color: final_color,
                     tile,
                     transformation: TransformationMatrix::unit(),
                 });
@@ -241,7 +266,7 @@ impl Window {
                     animation: Default::default(),
                     bounds,
                     content_mask,
-                    color: color.opacity(element_opacity),
+                    color: final_color,
                     tile,
                     transformation: TransformationMatrix::unit(),
                 });
@@ -249,6 +274,61 @@ impl Window {
         }
         Ok(())
     }
+}
+
+/// Fast path for painting an unwrapped, single-color plain line with no underline
+/// or strikethrough decorations. Hoists content mask, scale factor, opacity,
+/// run rendering, and glyph reach out of the per-glyph loop.
+pub(crate) fn paint_plain_line_glyphs(
+    origin: Point<Pixels>,
+    layout: &crate::LineLayout,
+    baseline_offset: Point<Pixels>,
+    color: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+) -> Result<()> {
+    let content_mask = window.content_mask().bounds;
+    if content_mask.is_empty() || layout.runs.is_empty() {
+        return Ok(());
+    }
+    let snapped_content_mask = window.snapped_content_mask();
+    let scale_factor = window.scale_factor();
+    let final_color = color.opacity(window.element_opacity());
+    let base_y = origin.y + baseline_offset.y;
+
+    for run in &layout.runs {
+        if run.glyphs.is_empty() {
+            continue;
+        }
+        let max_glyph_size = bounding_box(window, cx, run.font_id, layout.font_size).size;
+        let reach = GlyphReach::new(max_glyph_size, &content_mask);
+        let rendering = window.glyph_run_rendering(run.font_id, layout.font_size, color);
+
+        for glyph in &run.glyphs {
+            let gx = origin.x + glyph.position.x;
+            let gy = base_y + glyph.position.y;
+            if !reach.contains(gx, gy) {
+                continue;
+            }
+            let glyph_point = Point::new(gx, gy);
+            if glyph.is_emoji {
+                window.paint_emoji(glyph_point, run.font_id, glyph.id, layout.font_size)?;
+            } else {
+                window.paint_glyph_in_run_precomputed(
+                    glyph_point,
+                    run.font_id,
+                    glyph.id,
+                    layout.font_size,
+                    final_color,
+                    scale_factor,
+                    rendering,
+                    snapped_content_mask,
+                )?;
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Paints the glyphs of a line, working out what they share once rather than

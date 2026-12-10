@@ -543,6 +543,42 @@ fn paint_line(
         &mut Window,
     ),
 ) -> Result<()> {
+    if wrap_boundaries.is_empty() {
+        let plain_color = match decoration_runs {
+            [] => Some(black()),
+            [run]
+                if run.underline.is_none()
+                    && run.strikethrough.is_none()
+                    && (run.len as usize) >= layout.len =>
+            {
+                Some(run.color)
+            }
+            _ => None,
+        };
+        if let Some(color) = plain_color {
+            let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
+            let baseline_offset = point(px(0.), padding_top + layout.ascent);
+            let start_x = aligned_origin_x(
+                origin,
+                align_width.unwrap_or(layout.width),
+                px(0.0),
+                &align,
+                layout,
+                None,
+            );
+            return window.paint_layer(|window| {
+                crate::glyph_cache::paint_plain_line_glyphs(
+                    point(start_x, origin.y),
+                    layout,
+                    baseline_offset,
+                    color,
+                    window,
+                    cx,
+                )
+            });
+        }
+    }
+
     window.paint_layer(|window| {
         let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
         let baseline_offset = point(px(0.), padding_top + layout.ascent);

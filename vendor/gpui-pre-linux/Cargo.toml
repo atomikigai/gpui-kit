@@ -35,6 +35,7 @@ zed-version = "0.1.0"
 zed-rev = "a36d4850f3c087bfef8a3552e2e15d72d97efdf4"
 
 [features]
+credentials = ["dep:oo7"]
 default = [
     "wayland",
     "x11",
@@ -167,6 +168,7 @@ features = [
     "async-std",
     "native_crypto",
 ]
+optional = true
 default-features = false
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.open]

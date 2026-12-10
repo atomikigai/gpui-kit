@@ -62,3 +62,47 @@ fn lazy_system_fonts_start_fast_and_resolve_families_and_fallbacks_on_demand() {
         "lazy fallback should resolve symbols, emoji, and CJK without .notdef glyphs: {missing:?}"
     );
 }
+
+#[test]
+#[ignore]
+fn bench_layout_line_scenarios() {
+    let text_system = CosmicTextSystem::new("IBM Plex Sans");
+    let names = text_system.all_font_names();
+    let family = ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Ubuntu"]
+        .into_iter()
+        .find(|candidate| names.iter().any(|name| name == candidate))
+        .unwrap_or_else(|| names[0].as_str());
+    let font_id = text_system.font_id(&gpui::font(family.to_owned())).unwrap();
+
+    let short = "DataTable · 2,000 rows";
+    let medium = "fn compute_run_spans(text: &str, run_offset: usize, primary: FontId) -> SmallVec<[RunSpan; 4]>";
+    let long = medium.repeat(20);
+    let unicode = "Hello ✓ 🚀 日本語 — café";
+    let bidi = "Hello שלום world 123";
+
+    let cases: &[(&str, &str, usize)] = &[
+        ("short_ui_24B", short, 2000),
+        ("medium_code_94B", medium, 1000),
+        ("long_code_1880B", &long, 150),
+        ("unicode_fallback", unicode, 500),
+        ("mixed_bidi", bidi, 1000),
+    ];
+
+    for &(label, text, iters) in cases {
+        let runs = [FontRun {
+            len: text.len(),
+            font_id,
+        }];
+        // Warmup
+        for _ in 0..10 {
+            std::hint::black_box(text_system.layout_line(text, px(14.), &runs));
+        }
+        let start = Instant::now();
+        for _ in 0..iters {
+            std::hint::black_box(text_system.layout_line(text, px(14.), &runs));
+        }
+        let elapsed = start.elapsed();
+        let per_call_us = elapsed.as_secs_f64() * 1e6 / iters as f64;
+        eprintln!("{label:20} {per_call_us:8.2} us/call ({iters} iters)");
+    }
+}

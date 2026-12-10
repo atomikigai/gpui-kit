@@ -353,7 +353,6 @@ features = [
     "flexbox",
     "grid",
     "block_layout",
-    "float_layout",
     "content_size",
 ]
 default-features = false

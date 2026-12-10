@@ -37,6 +37,7 @@ bench-support = [
     "gpui_macos/bench-support",
     "gpui_wgpu/bench-support",
 ]
+credentials = ["gpui_linux/credentials"]
 default = ["multithreaded"]
 font-kit = ["gpui_macos/font-kit"]
 inspector = ["gpui/inspector"]
