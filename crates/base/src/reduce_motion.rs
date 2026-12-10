@@ -206,8 +206,21 @@ mod platform {
     }
 
     pub(super) fn follow(cx: &mut App) {
+        let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let settings = Settings::new().await.ok()?;
+            let connection = ashpd::zbus::connection::Builder::session()
+                .ok()?
+                .internal_executor(false)
+                .build()
+                .await
+                .ok()?;
+            let tick_conn = connection.clone();
+            let _driver = executor.spawn(async move {
+                loop {
+                    tick_conn.executor().tick().await;
+                }
+            });
+            let settings = Settings::with_connection(connection).await.ok()?;
             let current = settings.reduced_motion().await.ok()?;
             cx.update(|cx| super::apply_preference(Some(reduces(current)), cx));
             let mut changes = settings.receive_reduced_motion_changed().await.ok()?;

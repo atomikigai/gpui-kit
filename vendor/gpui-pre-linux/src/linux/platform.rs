@@ -167,15 +167,19 @@ impl LinuxCommon {
     pub(crate) fn start_power_listener(&mut self) {
         if !self.power_listener_started {
             #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
-            smol::spawn({
+            {
                 let power_sender = self.power_sender.clone();
-                async move {
-                    if let Err(error) = listen_for_system_power_events(power_sender).await {
-                        log::debug!("failed to listen for system sleep/wake events: {error:?}");
-                    }
-                }
-            })
-            .detach();
+                let executor = self.background_executor.clone();
+                self.background_executor
+                    .spawn(async move {
+                        if let Err(error) =
+                            listen_for_system_power_events(power_sender, executor).await
+                        {
+                            log::debug!("failed to listen for system sleep/wake events: {error:?}");
+                        }
+                    })
+                    .detach();
+            }
 
             self.power_listener_started = true;
         }
@@ -262,10 +266,11 @@ impl LinuxCommon {
 #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
 async fn listen_for_system_power_events(
     power_sender: Sender<SystemPowerEvent>,
+    executor: BackgroundExecutor,
 ) -> anyhow::Result<()> {
     use futures::StreamExt as _;
 
-    let connection = ashpd::zbus::Connection::system().await?;
+    let connection = crate::linux::dbus::system_connection(&executor).await?;
     let proxy = ashpd::zbus::Proxy::new(
         &connection,
         "org.freedesktop.login1",
@@ -617,9 +622,10 @@ impl Platform for LinuxPlatform {
             #[cfg(any(feature = "wayland", feature = "x11"))]
             if common.power_mode_listener.is_none() {
                 let sender = common.power_sender.clone();
+                let executor = common.background_executor.clone();
                 common.power_mode_listener = Some(common.background_executor.spawn(async move {
                     let result = async {
-                        let connection = ashpd::zbus::Connection::system().await?;
+                        let connection = crate::linux::dbus::system_connection(&executor).await?;
                         crate::linux::power::monitor_power_mode(&connection, |mode| {
                             sender.send(SystemPowerEvent::ModeChanged(mode))?;
                             Ok(())
@@ -1716,7 +1722,10 @@ pub(super) fn compositor_gpu_hint_from_dev_t(dev: u64) -> Option<gpui_wgpu::Comp
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
 async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Result<ActivityGuard> {
-    let proxy = InhibitProxy::new()
+    let connection = crate::linux::dbus::session_connection(&executor)
+        .await
+        .context("Session D-Bus is unavailable")?;
+    let proxy = InhibitProxy::with_connection(connection)
         .await
         .context("Idle sleep prevention portal is unavailable")?;
     let request = proxy

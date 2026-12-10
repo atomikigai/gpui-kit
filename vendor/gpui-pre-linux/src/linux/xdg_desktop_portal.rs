@@ -33,8 +33,9 @@ pub struct XDPEventSource {
 impl XDPEventSource {
     pub fn new(executor: &BackgroundExecutor) -> Self {
         let (sender, channel) = calloop::channel::channel();
+        let bg = executor.clone();
         let listener = executor.spawn(async move {
-            if let Err(error) = listen(sender).await {
+            if let Err(error) = listen(sender, bg).await {
                 log::debug!("stopped listening to desktop portal settings: {error:#}");
             }
         });
@@ -45,8 +46,9 @@ impl XDPEventSource {
     }
 }
 
-async fn listen(sender: Sender<Event>) -> anyhow::Result<()> {
-    let settings = Settings::new().await?;
+async fn listen(sender: Sender<Event>, executor: BackgroundExecutor) -> anyhow::Result<()> {
+    let connection = crate::linux::dbus::session_connection(&executor).await?;
+    let settings = Settings::with_connection(connection).await?;
 
     if let Ok(initial_appearance) = settings.color_scheme().await {
         sender.send(Event::WindowAppearance(
