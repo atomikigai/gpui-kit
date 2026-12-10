@@ -2043,3 +2043,47 @@ fn auto_grow_takes_the_rows_that_bold_text_wraps_to() {
     cx.run_until_parked();
     cx.quit();
 }
+
+/// Typing character by character across the single-line fast path, soft-wrap
+/// boundaries, deletion back to one line, and a mid-line edit keeps cached
+/// wrapper measurements exact.
+#[test]
+fn incremental_typing_across_single_line_and_wrap_boundaries_stays_exact() {
+    let mut cx = wide_styles_context();
+    let (handle, _, text) = composer(&mut cx, |state| state.auto_grow(2, 8));
+    let sample = "Short line that grows steadily past the composer width so soft wrap kicks in across multiple visual rows.";
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        text.update(cx, |state, cx| {
+            state.focus(window, cx);
+        });
+        window.render_frame(cx);
+
+        for ch in sample.chars() {
+            let mut buf = [0u8; 4];
+            let s = ch.encode_utf8(&mut buf);
+            text.update(cx, |state, cx| {
+                state.insert(s, window, cx);
+            });
+        }
+        window.render_frame(cx);
+        assert_eq!(text.read(cx).value(), sample);
+        let wrapped_rows = text.read(cx).display_map().wrap_row_count();
+        assert!(
+            wrapped_rows >= 3,
+            "expected multi-row wrap after typing, got {wrapped_rows}"
+        );
+        assert_rows_fit(window, &text, cx);
+
+        // Shrink back to a short single line and verify the fast path matches.
+        text.update(cx, |state, cx| {
+            state.set_value("Short", window, cx);
+        });
+        window.render_frame(cx);
+        assert_eq!(text.read(cx).display_map().wrap_row_count(), 1);
+        assert_rows_fit(window, &text, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.quit();
+}

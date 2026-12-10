@@ -204,6 +204,17 @@ fn measured_wrap_ranges(
     #[cfg(test)]
     wrap_width::MEASURED_LINES.with(|count| count.set(count.get() + 1));
     let mut valid_widths = WidthRange::all();
+    if text.is_empty() {
+        return MeasuredWrap::unbroken(valid_widths);
+    }
+    const MAX_SINGLE_LINE_PROBE_BYTES: usize = 256;
+    if text.len() <= MAX_SINGLE_LINE_PROBE_BYTES {
+        let full_width = measure(0..text.len());
+        if full_width <= width {
+            valid_widths.fits(full_width, width, px(0.));
+            return MeasuredWrap::unbroken(valid_widths);
+        }
+    }
     let indent = if wrapping_indent == WrappingIndent::Same {
         text.chars()
             .take_while(|&c| c == ' ')
@@ -212,7 +223,11 @@ fn measured_wrap_ranges(
     } else {
         0
     };
-    let indent_width = measure(0..indent);
+    let indent_width = if indent == 0 {
+        px(0.)
+    } else {
+        measure(0..indent)
+    };
     let WrapScratch {
         ends,
         opportunities,
@@ -540,6 +555,12 @@ pub(crate) struct TextWrapper {
     font_spans: Rc<[FontSpan]>,
     /// Exact native widths avoid reshaping the same prefix when a drag crosses wrap thresholds.
     width_measurements: Rc<std::cell::RefCell<WidthMeasurements>>,
+    /// Retained across edits so typing does not recreate `WindowTextSystem` and its layout cache.
+    text_system: Option<gpui::WindowTextSystem>,
+    /// Bounded count of line-shaping calls performed against `text_system` before resetting it.
+    text_system_shapes: usize,
+    /// Cached width of one tab stop for `(font, font_size, tab_size)`.
+    tab_stop: Option<Pixels>,
     /// Bumped whenever the lines are wrapped again.
     version: usize,
     /// Whether the font measures printable ASCII by lookup; `None` until first needed.
@@ -566,6 +587,9 @@ impl TextWrapper {
             inline_metrics: Rc::from([]),
             font_spans: Rc::from([]),
             width_measurements: Rc::default(),
+            text_system: None,
+            text_system_shapes: 0,
+            tab_stop: None,
             version: 0,
             monospace: None,
             scratch: WrapScratch::default(),
@@ -749,6 +773,10 @@ impl TextWrapper {
         }
 
         self.tab_size = tab_size;
+        self.tab_stop = None;
+        self.text_system = None;
+        self.text_system_shapes = 0;
+        self.width_measurements.borrow_mut().clear();
         self.char_widths.clear();
         self.update_all(&self.text.clone(), cx);
         true
@@ -767,6 +795,10 @@ impl TextWrapper {
         self.font = font;
         self.font_size = font_size;
         self.monospace = None;
+        self.tab_stop = None;
+        self.text_system = None;
+        self.text_system_shapes = 0;
+        self.width_measurements.borrow_mut().clear();
         self.char_widths.clear();
         self.update_all(&self.text.clone(), cx);
     }
@@ -796,7 +828,7 @@ impl TextWrapper {
         new_text: &Rope,
         cx: &mut App,
     ) {
-        self.update_wrapped(changed_text, range, new_text, Reuse::Nothing, cx);
+        self.update_wrapped(changed_text, range, new_text, Reuse::Measurements, cx);
     }
 
     fn update_wrapped(
@@ -824,21 +856,34 @@ impl TextWrapper {
         cx: &mut App,
     ) {
         debug_assert!(reuse != Reuse::Widths || edits.len() == 1);
-        let mut line_wrapper = cx
-            .text_system()
-            .line_wrapper(self.font.clone(), self.font_size);
         let metrics = self.inline_metrics.clone();
+        let mut line_wrapper = (!metrics.is_empty()).then(|| {
+            cx.text_system()
+                .line_wrapper(self.font.clone(), self.font_size)
+        });
         let spans = self.font_spans.clone();
         let measurements = self.width_measurements.clone();
         if reuse == Reuse::Nothing {
             measurements.borrow_mut().clear();
         }
-        let text_system = gpui::WindowTextSystem::new(cx.text_system().clone());
+        const MAX_TEXT_SYSTEM_SHAPES: usize = 512;
+        if self.text_system_shapes >= MAX_TEXT_SYSTEM_SHAPES {
+            self.text_system = None;
+            self.text_system_shapes = 0;
+        }
+        let text_system = self
+            .text_system
+            .take()
+            .unwrap_or_else(|| gpui::WindowTextSystem::new(cx.text_system().clone()));
+        let shapes = std::cell::Cell::new(self.text_system_shapes);
         let font = self.font.clone();
         let font_size = self.font_size;
         let wrapping_indent = self.wrapping_indent;
-        let tab_stop = tab_stop_width(&text_system, &font, font_size, self.tab_size);
+        let tab_stop = *self
+            .tab_stop
+            .get_or_insert_with(|| tab_stop_width(&text_system, &font, font_size, self.tab_size));
         let layout = |text: &str| {
+            shapes.set(shapes.get() + 1);
             text_system.layout_line(
                 text,
                 font_size,
@@ -881,6 +926,7 @@ impl TextWrapper {
                 offset = to;
             }
             run(text.len() - offset, font.clone());
+            shapes.set(shapes.get() + 1);
             let layout = text_system.layout_line(text, font_size, &runs, None);
             expanded_width(&layout, text, tab_stop)
         };
@@ -991,6 +1037,8 @@ impl TextWrapper {
             // Inline element widths retain the original wrapper; no safe interval is inferred.
             MeasuredWrap::uncached(
                 line_wrapper
+                    .as_mut()
+                    .expect("line_wrapper initialized when inline metrics are present")
                     .wrap_line(&fragments, wrap_width, gpui::IndentAdjustment::SameIndent)
                     .collect(),
             )
@@ -1005,6 +1053,8 @@ impl TextWrapper {
             );
         }
         drop(wrap_line);
+        self.text_system = Some(text_system);
+        self.text_system_shapes = shapes.get();
         scratch.release_excess();
         self.scratch = scratch;
         char_widths.release_excess();
