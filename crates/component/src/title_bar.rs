@@ -640,8 +640,10 @@ impl RenderOnce for TitleBar {
                         .id("bar")
                         .h_full()
                         .justify_between()
-                        .flex_shrink_0()
+                        // Shrinks below its content so long children (many
+                        // tabs) never push the window controls off the edge.
                         .flex_1()
+                        .min_w_0()
                         .when(cortana, |bar| bar.items_stretch())
                         .when(!is_web, |this| {
                             this.window_control_area(WindowControlArea::Drag)
