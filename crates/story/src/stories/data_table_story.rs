@@ -14,7 +14,7 @@ use gpui_kit::component::{
     spinner::Spinner,
     table::{
         Column, ColumnFixed, ColumnGroup, ColumnSort, DataTable, TableDelegate, TableEvent,
-        TableState,
+        TableState, TableTextCell,
     },
     v_flex,
 };
@@ -779,6 +779,54 @@ impl TableDelegate for StockTableDelegate {
         let col = self.source_column(col_ix)?;
         let text = format_cell(stock, &col.key).map_or("--".to_string(), |(text, _)| text);
         Some(text.into())
+    }
+
+    fn text_cell(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Option<TableTextCell> {
+        let stock = self.stocks.get(row_ix)?;
+        let Some(col) = self.source_column(col_ix) else {
+            return Some(TableTextCell::new("--").with_text_color(cx.theme().muted_foreground));
+        };
+        let key = col.key.as_ref();
+        let text: SharedString = match key {
+            "market" => stock.counter.market.clone(),
+            "name" => stock.counter.name.clone(),
+            "symbol" => stock.counter.symbol_code(),
+            _ => format_cell(stock, key)
+                .map_or_else(|| SharedString::new_static("--"), |(text, _)| text.into()),
+        };
+        let restore_padding = col.paddings.is_some();
+        let align = col.align;
+        let tone = cell_tone(stock, key);
+
+        let cell = TableTextCell::new(text)
+            .with_align(align)
+            .when(restore_padding, |cell| {
+                cell.with_padding(self.size.table_cell_padding())
+            });
+        let cell = match tone {
+            CellTone::Muted => cell.with_text_color(cx.theme().muted_foreground),
+            CellTone::Market(us) => cell.with_text_color(if us {
+                cx.theme().blue
+            } else {
+                cx.theme().magenta
+            }),
+            CellTone::Name => cell.with_truncate(true),
+            CellTone::Weight(weight) => cell.with_font_weight(weight),
+            CellTone::Signed { value, tint } => match change_colors(value, cx) {
+                Some((foreground, background)) if tint => cell
+                    .with_text_color(foreground)
+                    .with_bg(background.alpha(0.05)),
+                Some((foreground, _)) => cell.with_text_color(foreground),
+                None => cell,
+            },
+        };
+        Some(cell)
     }
 
     /// Color, weight, and alignment live on the cell frame from [`style_cell`].

@@ -1102,6 +1102,20 @@ pub(crate) struct Frame {
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) inspector_hitboxes: FxHashMap<HitboxId, crate::InspectorElementId>,
     pub(crate) tab_stops: TabStopMap,
+    /// Cached views replayed in this frame, mapping each view to the index
+    /// shift from its original rendered frame to this frame's buffers so
+    /// descendant `ScrollRowCache`s stay valid across cached-view replays.
+    pub(crate) reused_views: FxHashMap<EntityId, ReusedViewRange>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ReusedViewRange {
+    pub(crate) source_frame: u64,
+    pub(crate) prepaint_base: PrepaintStateIndex,
+    pub(crate) prepaint_current: PrepaintStateIndex,
+    pub(crate) paint_base: PaintIndex,
+    pub(crate) paint_current: PaintIndex,
+    pub(crate) paint_valid: bool,
 }
 
 #[derive(Clone, Default)]
@@ -1116,9 +1130,55 @@ pub(crate) struct PrepaintStateIndex {
     a11y_ops_index: usize,
 }
 
+impl PrepaintStateIndex {
+    pub(crate) fn rebase(&self, from_base: &Self, to_base: &Self) -> Option<Self> {
+        let shift = |v: usize, from: usize, to: usize| v.checked_sub(from)?.checked_add(to);
+        Some(Self {
+            hitboxes_index: shift(
+                self.hitboxes_index,
+                from_base.hitboxes_index,
+                to_base.hitboxes_index,
+            )?,
+            hover_bounds_index: shift(
+                self.hover_bounds_index,
+                from_base.hover_bounds_index,
+                to_base.hover_bounds_index,
+            )?,
+            tooltips_index: shift(
+                self.tooltips_index,
+                from_base.tooltips_index,
+                to_base.tooltips_index,
+            )?,
+            deferred_draws_index: shift(
+                self.deferred_draws_index,
+                from_base.deferred_draws_index,
+                to_base.deferred_draws_index,
+            )?,
+            dispatch_tree_index: shift(
+                self.dispatch_tree_index,
+                from_base.dispatch_tree_index,
+                to_base.dispatch_tree_index,
+            )?,
+            accessed_element_states_index: shift(
+                self.accessed_element_states_index,
+                from_base.accessed_element_states_index,
+                to_base.accessed_element_states_index,
+            )?,
+            line_layout_index: self
+                .line_layout_index
+                .rebase(&from_base.line_layout_index, &to_base.line_layout_index)?,
+            a11y_ops_index: shift(
+                self.a11y_ops_index,
+                from_base.a11y_ops_index,
+                to_base.a11y_ops_index,
+            )?,
+        })
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct PaintIndex {
-    scene_index: usize,
+    pub(crate) scene_index: usize,
     #[cfg(any(test, feature = "test-support"))]
     debug_bounds_index: usize,
     mouse_listeners_index: usize,
@@ -1128,6 +1188,54 @@ pub(crate) struct PaintIndex {
     accessed_element_states_index: usize,
     tab_handle_index: usize,
     line_layout_index: LineLayoutIndex,
+}
+
+impl PaintIndex {
+    pub(crate) fn rebase(&self, from_base: &Self, to_base: &Self) -> Option<Self> {
+        let shift = |v: usize, from: usize, to: usize| v.checked_sub(from)?.checked_add(to);
+        Some(Self {
+            scene_index: shift(self.scene_index, from_base.scene_index, to_base.scene_index)?,
+            #[cfg(any(test, feature = "test-support"))]
+            debug_bounds_index: shift(
+                self.debug_bounds_index,
+                from_base.debug_bounds_index,
+                to_base.debug_bounds_index,
+            )?,
+            mouse_listeners_index: shift(
+                self.mouse_listeners_index,
+                from_base.mouse_listeners_index,
+                to_base.mouse_listeners_index,
+            )?,
+            a11y_action_listeners_index: shift(
+                self.a11y_action_listeners_index,
+                from_base.a11y_action_listeners_index,
+                to_base.a11y_action_listeners_index,
+            )?,
+            input_handlers_index: shift(
+                self.input_handlers_index,
+                from_base.input_handlers_index,
+                to_base.input_handlers_index,
+            )?,
+            cursor_styles_index: shift(
+                self.cursor_styles_index,
+                from_base.cursor_styles_index,
+                to_base.cursor_styles_index,
+            )?,
+            accessed_element_states_index: shift(
+                self.accessed_element_states_index,
+                from_base.accessed_element_states_index,
+                to_base.accessed_element_states_index,
+            )?,
+            tab_handle_index: shift(
+                self.tab_handle_index,
+                from_base.tab_handle_index,
+                to_base.tab_handle_index,
+            )?,
+            line_layout_index: self
+                .line_layout_index
+                .rebase(&from_base.line_layout_index, &to_base.line_layout_index)?,
+        })
+    }
 }
 
 impl Frame {
@@ -1167,6 +1275,7 @@ impl Frame {
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector_hitboxes: FxHashMap::default(),
             tab_stops: TabStopMap::default(),
+            reused_views: FxHashMap::default(),
         }
     }
 
@@ -1186,6 +1295,7 @@ impl Frame {
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
         self.tab_stops.clear();
+        self.reused_views.clear();
         self.focus = None;
 
         #[cfg(any(test, feature = "test-support"))]

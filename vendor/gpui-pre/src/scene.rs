@@ -339,8 +339,12 @@ impl Scene {
                             prev_scene.animations.get(sprite.animation.0 as usize)
                     {
                         self.insert_animated_sprite(*sprite, *animation);
-                    } else {
-                        self.insert_primitive(primitive.clone());
+                    } else if !self.try_insert_primitive(primitive.clone()) {
+                        // Preserve offscreen primitives recorded under
+                        // `with_unclipped_scroll_paint` so future scroll
+                        // translation and cached-view index rebasing stay 1-to-1.
+                        self.paint_operations
+                            .push(PaintOperation::Primitive(primitive.clone()));
                     }
                 }
                 PaintOperation::StartLayer => self.push_layer(),

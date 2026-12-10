@@ -524,6 +524,27 @@ pub(crate) struct LineLayoutIndex {
     wrapped_lines_index: usize,
 }
 
+impl LineLayoutIndex {
+    pub(crate) fn rebase(&self, from_base: &Self, to_base: &Self) -> Option<Self> {
+        if self.font_generation != from_base.font_generation
+            || from_base.font_generation != to_base.font_generation
+        {
+            return None;
+        }
+        Some(Self {
+            font_generation: to_base.font_generation,
+            lines_index: self
+                .lines_index
+                .checked_sub(from_base.lines_index)?
+                .checked_add(to_base.lines_index)?,
+            wrapped_lines_index: self
+                .wrapped_lines_index
+                .checked_sub(from_base.wrapped_lines_index)?
+                .checked_add(to_base.wrapped_lines_index)?,
+        })
+    }
+}
+
 impl LineLayoutCache {
     pub fn new(
         platform_text_system: Arc<dyn PlatformTextSystem>,

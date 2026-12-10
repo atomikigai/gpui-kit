@@ -2040,6 +2040,269 @@ fn data_table_scroll_reuses_unchanged_rows_on_vertical_scroll(cx: &mut TestAppCo
             rebuilt_rows.len() < initial_rows.len(),
             "expected DataTable vertical scroll to reuse rows: rebuilt={rebuilt_rows:?} vs initial={initial_rows:?}"
         );
+
+        // Simulate 60 Hz scrollbar fade animation frames: TableContent stays
+        // cached so zero cells rebuild during scrollbar animation.
+        rendered_cells.borrow_mut().clear();
+        window.simulate_next_frame(cx);
+        window.draw(cx).clear(cx);
+        assert!(
+            rendered_cells.borrow().is_empty(),
+            "scrollbar fade frame should not rebuild DataTable cells, rebuilt={:?}",
+            rendered_cells.borrow()
+        );
+
+        // Scrolling again right after a cached fade frame must still reuse
+        // unchanged rows via ScrollRowCache rebasing.
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollEvent {
+                position: point(px(100.), px(60.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-64.))),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::default(),
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+        let rebuilt_after_fade: std::collections::HashSet<usize> =
+            rendered_cells.borrow().iter().map(|(r, _)| *r).collect();
+        assert!(
+            rebuilt_after_fade.len() < initial_rows.len(),
+            "expected DataTable scroll after fade frame to still reuse rows: rebuilt={rebuilt_after_fade:?} vs initial={initial_rows:?}"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn data_table_text_cell_supports_clicks_selection_fixed_columns_and_a11y(cx: &mut TestAppContext) {
+    use gpui_kit::component::table::{ColumnFixed, TableTextCell};
+    use gpui_kit::{InputEvent as _, MouseButton, MouseDownEvent, MouseUpEvent};
+    use std::{cell::RefCell, rc::Rc};
+
+    struct TextCellDelegate;
+
+    impl TableDelegate for TextCellDelegate {
+        fn columns_count(&self, _: &App) -> usize {
+            5
+        }
+
+        fn rows_count(&self, _: &App) -> usize {
+            20
+        }
+
+        fn column(&self, col_ix: usize, _: &App) -> Column {
+            let base =
+                Column::new(format!("col-{col_ix}"), format!("Col {col_ix}")).width(px(120.));
+            match col_ix {
+                0 => base.fixed(ColumnFixed::Left),
+                4 => base.fixed(ColumnFixed::Right),
+                _ => base,
+            }
+        }
+
+        fn text_cell(
+            &mut self,
+            row_ix: usize,
+            col_ix: usize,
+            _: &mut Window,
+            _: &mut Context<TableState<Self>>,
+        ) -> Option<TableTextCell> {
+            let text = if col_ix == 1 {
+                format!("Very long company name for row {row_ix} that should truncate cleanly")
+            } else {
+                format!("r{row_ix}:c{col_ix}")
+            };
+            Some(TableTextCell::new(text).with_truncate(col_ix == 1))
+        }
+
+        fn render_td(
+            &mut self,
+            _: usize,
+            _: usize,
+            _: &mut Window,
+            _: &mut Context<TableState<Self>>,
+        ) -> impl IntoElement {
+            "fallback"
+        }
+
+        fn cell_label(
+            &self,
+            row_ix: usize,
+            col_ix: usize,
+            _: &App,
+        ) -> Option<gpui_kit::SharedString> {
+            Some(format!("r{row_ix}:c{col_ix}").into())
+        }
+    }
+
+    struct Host {
+        table: Entity<TableState<TextCellDelegate>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(DataTable::new(&self.table))
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let events: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+    let (handle, content) = common::open_window(cx, Some(size(px(520.), px(320.))), {
+        let events = events.clone();
+        move |window, cx| {
+            cx.new(|cx| {
+                let table = cx
+                    .new(|cx| TableState::new(TextCellDelegate, window, cx).cell_selectable(true));
+                cx.subscribe(&table, move |_, _, event: &TableEvent, _| match event {
+                    TableEvent::SelectCell(r, c) => {
+                        events.borrow_mut().push(format!("select:{r}:{c}"))
+                    }
+                    TableEvent::DoubleClickedCell(r, c) => {
+                        events.borrow_mut().push(format!("double:{r}:{c}"))
+                    }
+                    TableEvent::RightClickedCell(r, c) => {
+                        events.borrow_mut().push(format!("right:{r}:{c}"))
+                    }
+                    _ => {}
+                })
+                .detach();
+                Host { table }
+            })
+        }
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+
+        // Both fixed (col 0, col 4) and scrollable (col 1) text cells expose
+        // GridCell metadata and valid bounds aligned with their headers.
+        for col_ix in [0usize, 1, 4] {
+            let header = window.find(("col-header", col_ix)).bounds();
+            let cell = window.find(table_cell_id(2, col_ix));
+            assert_eq!(cell.role(), Some(gpui_kit::Role::GridCell));
+            assert_eq!(cell.label(), Some(format!("r2:c{col_ix}")).as_deref());
+            assert_eq!(cell.bounds().left(), header.left(), "col {col_ix} left");
+            assert_eq!(
+                cell.bounds().size.width,
+                header.size.width,
+                "col {col_ix} width"
+            );
+        }
+
+        // Left-click and double-click on a scrollable text cell.
+        let pos = window.find(table_cell_id(2, 1)).bounds().center();
+        for click_count in [1usize, 2] {
+            window.dispatch_event(
+                MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: pos,
+                    modifiers: Modifiers::default(),
+                    click_count,
+                    first_mouse: false,
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.dispatch_event(
+                MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: pos,
+                    modifiers: Modifiers::default(),
+                    click_count,
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+        }
+
+        let table = content.read(cx).table.clone();
+        assert_eq!(table.read(cx).selected_cell(), Some((2, 1)));
+        assert_eq!(window.find(table_cell_id(2, 1)).selected(), Some(true));
+
+        // Right-click on the right-fixed text cell.
+        let right_pos = window.find(table_cell_id(1, 4)).bounds().center();
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Right,
+                position: right_pos,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+    })
+    .unwrap();
+
+    cx.run_until_parked();
+    let recorded = events.borrow().clone();
+    assert!(recorded.contains(&"select:2:1".to_string()), "{recorded:?}");
+    assert!(recorded.contains(&"double:2:1".to_string()), "{recorded:?}");
+    assert!(recorded.contains(&"right:1:4".to_string()), "{recorded:?}");
+}
+
+#[gpui_kit::test]
+fn inline_row_lays_out_text_badge_and_fixed_controls(cx: &mut TestAppContext) {
+    use gpui_kit::component::{InlineRowBadge, InlineRowText, inline_row};
+    use std::{cell::Cell, rc::Rc};
+
+    struct RowHost {
+        clicked: Rc<Cell<bool>>,
+    }
+
+    impl Render for RowHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let clicked = self.clicked.clone();
+            div().w(px(260.)).h(px(30.)).child(
+                inline_row()
+                    .with_gap(px(6.))
+                    .fixed(px(16.), div().id("lead-icon").test_support().size(px(16.)))
+                    .text_flex(
+                        InlineRowText::new(
+                            "Very long sidebar session title that truncates cleanly",
+                        )
+                        .with_truncate(true),
+                    )
+                    .badge(
+                        InlineRowBadge::new("main")
+                            .with_padding(px(4.), px(2.))
+                            .with_radius(px(4.)),
+                    )
+                    .fixed(
+                        px(24.),
+                        div()
+                            .id("row-action")
+                            .test_support()
+                            .size(px(24.))
+                            .on_click(move |_, _, _| clicked.set(true)),
+                    ),
+            )
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let clicked = Rc::new(Cell::new(false));
+    let (handle, _) = common::open_window(cx, Some(size(px(320.), px(80.))), {
+        let clicked = clicked.clone();
+        move |_, cx| cx.new(|_| RowHost { clicked })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let lead = window.find("lead-icon").bounds();
+        let action = window.find("row-action").bounds();
+        assert_eq!(lead.size.width, px(16.));
+        assert_eq!(action.size.width, px(24.));
+        assert!(
+            action.left() > lead.right(),
+            "trailing control should sit to the right of leading control: lead={lead:?} action={action:?}"
+        );
+        window.click("row-action", cx);
+        assert!(clicked.get(), "clicking trailing control inside InlineRow should fire");
     })
     .unwrap();
 }

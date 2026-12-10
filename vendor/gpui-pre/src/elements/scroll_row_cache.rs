@@ -76,6 +76,52 @@ impl ScrollRowCache {
         self.rows.clear();
     }
 
+    /// If `current_view` was replayed from its `ViewElement::cached` buffer on
+    /// the previous frame, rebase each cached row's prepaint and paint ranges
+    /// into `window.rendered_frame` so scroll row reuse works right after
+    /// cached frames (e.g. scrollbar fades or sibling view redraws).
+    pub(crate) fn rebase_for_rendered_frame(&mut self, current_view: EntityId, window: &Window) {
+        if self.painted_frame == 0 || self.painted_frame + 1 == window.frame_number {
+            return;
+        }
+        let Some(reused) = window.rendered_frame.reused_views.get(&current_view) else {
+            return;
+        };
+        if !reused.paint_valid || reused.source_frame != self.painted_frame {
+            return;
+        }
+        let mut rebased = Vec::with_capacity(self.rows.len());
+        for row in &self.rows {
+            let (Some(p_start), Some(p_end), Some(q_start), Some(q_end)) = (
+                row.prepaint_range
+                    .start
+                    .rebase(&reused.prepaint_base, &reused.prepaint_current),
+                row.prepaint_range
+                    .end
+                    .rebase(&reused.prepaint_base, &reused.prepaint_current),
+                row.paint_range
+                    .start
+                    .rebase(&reused.paint_base, &reused.paint_current),
+                row.paint_range
+                    .end
+                    .rebase(&reused.paint_base, &reused.paint_current),
+            ) else {
+                return;
+            };
+            rebased.push(CachedRow {
+                item_ix: row.item_ix,
+                origin: row.origin,
+                size: row.size,
+                prepaint_range: p_start..p_end,
+                paint_range: q_start..q_end,
+                translatable: row.translatable,
+                unclipped_y: row.unclipped_y,
+            });
+        }
+        self.rows = rebased;
+        self.painted_frame = window.frame_number.saturating_sub(1);
+    }
+
     pub(crate) fn can_reuse_frame(
         &self,
         key: &ScrollRowCacheKey,

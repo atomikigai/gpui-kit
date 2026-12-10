@@ -391,11 +391,14 @@ impl Element for UniformList {
         );
 
         let current_view = window.current_view();
-        let prev_cache = global_id.and_then(|id| {
+        let mut prev_cache = global_id.and_then(|id| {
             window.with_element_state::<ScrollRowCache, _>(id, |state, _| {
                 (state, ScrollRowCache::default())
             })
         });
+        if let Some(cache) = prev_cache.as_mut() {
+            cache.rebase_for_rendered_frame(current_view, window);
+        }
 
         let longest_item_size = if let Some(size) = frame_state.measured_item_size {
             size

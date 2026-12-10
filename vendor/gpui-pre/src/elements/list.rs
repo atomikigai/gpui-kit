@@ -1385,9 +1385,12 @@ impl StateInner {
                 window,
                 cx,
             );
-            let allow_reuse =
-                self.row_cache
-                    .can_reuse_frame(&cache_key, window.current_view(), window, cx);
+            let current_view = window.current_view();
+            self.row_cache
+                .rebase_for_rendered_frame(current_view, window);
+            let allow_reuse = self
+                .row_cache
+                .can_reuse_frame(&cache_key, current_view, window, cx);
 
             let (mut layout_response, layout_accessed) = cx.detect_accessed_entities(|cx| {
                 self.layout_items(

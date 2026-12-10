@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    SharedString, Stateful, Styled as _, Window, div,
+    App, Context, Div, Edges, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, SharedString, Stateful, Styled as _, TextAlign, Window, div,
+    prelude::FluentBuilder,
 };
 
 use crate::{
@@ -10,6 +11,112 @@ use crate::{
     menu::PopupMenu,
     table::{Column, ColumnGroup, ColumnSort, TableState, loading::Loading},
 };
+
+/// Lightweight description of a single-line body text cell.
+///
+/// Return `Some(TableTextCell)` from [`TableDelegate::text_cell`] to let
+/// [`DataTable`](crate::table::DataTable) lay out and paint the cell with
+/// direct arithmetic—without allocating a Taffy node, `Div`, or
+/// `Interactivity` per cell—while preserving column alignment, padding,
+/// truncation, selection, clicks, and accessibility.
+#[derive(Clone, Debug)]
+pub struct TableTextCell {
+    text: SharedString,
+    text_color: Option<Hsla>,
+    bg: Option<Hsla>,
+    font_weight: Option<FontWeight>,
+    align: Option<TextAlign>,
+    padding: Option<Edges<Pixels>>,
+    truncate: bool,
+}
+
+impl TableTextCell {
+    /// Creates a single-line text cell with the given text.
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            text_color: None,
+            bg: None,
+            font_weight: None,
+            align: None,
+            padding: None,
+            truncate: false,
+        }
+    }
+
+    /// Sets the foreground color of the cell text.
+    pub fn with_text_color(mut self, text_color: Hsla) -> Self {
+        self.text_color = Some(text_color);
+        self
+    }
+
+    /// Sets the background fill painted behind the cell.
+    pub fn with_bg(mut self, bg: Hsla) -> Self {
+        self.bg = Some(bg);
+        self
+    }
+
+    /// Sets the font weight of the cell text.
+    pub fn with_font_weight(mut self, font_weight: FontWeight) -> Self {
+        self.font_weight = Some(font_weight);
+        self
+    }
+
+    /// Overrides the column's text alignment for this cell.
+    pub fn with_align(mut self, align: TextAlign) -> Self {
+        self.align = Some(align);
+        self
+    }
+
+    /// Overrides the cell's inner padding.
+    pub fn with_padding(mut self, padding: Edges<Pixels>) -> Self {
+        self.padding = Some(padding);
+        self
+    }
+
+    /// Truncates overflowing text with an ellipsis (`…`) instead of clipping.
+    pub fn with_truncate(mut self, truncate: bool) -> Self {
+        self.truncate = truncate;
+        self
+    }
+
+    /// Returns the cell's text.
+    pub fn text(&self) -> &SharedString {
+        &self.text
+    }
+
+    /// Returns the cell's foreground color override, if any.
+    pub fn text_color(&self) -> Option<Hsla> {
+        self.text_color
+    }
+
+    /// Returns the cell's background color override, if any.
+    pub fn bg(&self) -> Option<Hsla> {
+        self.bg
+    }
+
+    /// Returns the cell's font weight override, if any.
+    pub fn font_weight(&self) -> Option<FontWeight> {
+        self.font_weight
+    }
+
+    /// Returns the cell's text alignment override, if any.
+    pub fn align(&self) -> Option<TextAlign> {
+        self.align
+    }
+
+    /// Returns the cell's padding override, if any.
+    pub fn padding(&self) -> Option<Edges<Pixels>> {
+        self.padding
+    }
+
+    /// Returns whether overflowing text is truncated with an ellipsis.
+    pub fn is_truncated(&self) -> bool {
+        self.truncate
+    }
+}
+
+impl FluentBuilder for TableTextCell {}
 
 /// A delegate trait for providing data and rendering for a table.
 #[allow(unused)]
@@ -139,6 +246,25 @@ pub trait TableDelegate: Sized + 'static {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement;
+
+    /// Fast path for body cells that render a single line of text.
+    ///
+    /// Returning `Some` lets the table lay out and paint the cell directly
+    /// with arithmetic—without creating a Taffy node, `Div`, or
+    /// `Interactivity` per cell—while preserving column alignment, padding,
+    /// truncation, clicks, selection, and accessibility.
+    ///
+    /// Returns `None` by default, falling back to [`render_td`](Self::render_td)
+    /// and [`style_cell`](Self::style_cell).
+    fn text_cell(
+        &mut self,
+        _row_ix: usize,
+        _col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut Context<TableState<Self>>,
+    ) -> Option<TableTextCell> {
+        None
+    }
 
     /// Style the body cell that will contain [`render_td`](Self::render_td).
     ///

@@ -25,7 +25,7 @@ use gpui::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _,
     Render, SharedString, Styled as _, TestAppContext, Window, div, point, px, size, uniform_list,
 };
-use gpui_component::table::{Column, DataTable, TableDelegate, TableState};
+use gpui_component::table::{Column, DataTable, TableDelegate, TableState, TableTextCell};
 
 struct CountingAlloc;
 
@@ -91,11 +91,49 @@ impl TableDelegate for BenchDelegate {
     }
 }
 
-struct DataTableView {
-    table: Entity<TableState<BenchDelegate>>,
+struct FastBenchDelegate {
+    rows: usize,
 }
 
-impl Render for DataTableView {
+impl TableDelegate for FastBenchDelegate {
+    fn columns_count(&self, _: &App) -> usize {
+        COLUMNS
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(COL_WIDTH))
+    }
+
+    fn text_cell(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> Option<TableTextCell> {
+        Some(TableTextCell::new(cell_text(row_ix, col_ix)))
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        cell_text(row_ix, col_ix)
+    }
+}
+
+struct DataTableView<D: TableDelegate> {
+    table: Entity<TableState<D>>,
+}
+
+impl<D: TableDelegate> Render for DataTableView<D> {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(DataTable::new(&self.table))
     }
@@ -238,6 +276,35 @@ fn bench_data_table(cx: &mut TestAppContext, rows: usize, scenario: Scenario) {
     report("DataTable", rows, scenario, stats);
 }
 
+fn bench_data_table_fast(cx: &mut TestAppContext, rows: usize, scenario: Scenario) {
+    let window = new_window(cx, move |window, cx| {
+        let table = cx.new(|cx| TableState::new(FastBenchDelegate { rows }, window, cx));
+        DataTableView { table }
+    });
+    let table = window.update(cx, |view, _, _| view.table.clone()).unwrap();
+    let max_row = rows.saturating_sub(30).max(1);
+    let stats = measure(cx, window.into(), |frame, _, cx| {
+        table.update(cx, |table, cx| match scenario {
+            Scenario::Stationary => cx.notify(),
+            Scenario::ScrollVertical => {
+                let y = (frame % max_row) as f32 * ROW_HEIGHT;
+                table
+                    .vertical_scroll_handle
+                    .0
+                    .borrow()
+                    .base_handle
+                    .set_offset(point(px(0.), px(-y)));
+                cx.notify();
+            }
+            Scenario::ScrollHorizontal => {
+                table.scroll_to_col(frame % COLUMNS, cx);
+                cx.notify();
+            }
+        });
+    });
+    report("DataTable(text)", rows, scenario, stats);
+}
+
 fn bench_plain_table(cx: &mut TestAppContext, rows: usize, scenario: Scenario) {
     let window = new_window(cx, move |_, _| PlainTableView {
         rows,
@@ -278,6 +345,7 @@ fn bench_table_frames(cx: &mut TestAppContext) {
             Scenario::ScrollHorizontal,
         ] {
             bench_data_table(cx, rows, scenario);
+            bench_data_table_fast(cx, rows, scenario);
         }
         for scenario in [Scenario::Stationary, Scenario::ScrollVertical] {
             bench_plain_table(cx, rows, scenario);

@@ -248,6 +248,63 @@ fn window_key(window: &Window) -> WindowKey {
     std::rc::Rc::as_ptr(window.text_system()) as usize
 }
 
+/// Records a synthetic observed element (such as a fast-path table cell that
+/// paints without a `Div`) so `window.find(id)` sees its role, label,
+/// selection, and bounds identically to an `.test_support()` element.
+#[doc(hidden)]
+pub fn record_synthetic_element(
+    id: ElementId,
+    role: gpui::Role,
+    label: Option<SharedString>,
+    selected: Option<bool>,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    let clipped = bounds
+        .intersect(&window.content_mask().bounds)
+        .intersect(&Bounds::new(Default::default(), window.viewport_size()));
+    let visible = clipped.size.width > px(0.) && clipped.size.height > px(0.);
+    window.with_global_id(id, |global_id, window| {
+        let facts = ElementSnapshot {
+            role: Some(role),
+            path: global_id.to_vec(),
+            checked: None,
+            indeterminate: None,
+            selected,
+            expanded: None,
+            value: None,
+            bounds,
+            visible,
+            focused: None,
+            focus_action: false,
+            disabled: None,
+            label,
+            description: None,
+            placeholder: None,
+        };
+        let _registration =
+            window.with_element_state(global_id, |state: Option<Rc<Registration>>, window| {
+                let registration = state.unwrap_or_else(|| {
+                    Rc::new(Registration {
+                        window: window_key(window),
+                        global_id: global_id.clone(),
+                        facts: RefCell::new(facts.clone()),
+                        semantic_owner: RefCell::new(None),
+                    })
+                });
+                *registration.facts.borrow_mut() = facts;
+                REGISTRY.with(|registry| {
+                    registry
+                        .borrow_mut()
+                        .entry(registration.window)
+                        .or_default()
+                        .insert(global_id.clone(), Rc::downgrade(&registration));
+                });
+                (registration.clone(), registration)
+            });
+    });
+}
+
 /// Forgets the text of the previous frame. Root calls it as it renders.
 #[doc(hidden)]
 pub fn begin_frame(window: &Window) {

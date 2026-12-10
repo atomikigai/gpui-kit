@@ -1,5 +1,5 @@
-use gpui_base::TestSupportExt as _;
-use std::{ops::Range, time::Duration};
+use gpui_base::{ScrollbarHandle, TestSupportExt as _};
+use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
 
 use crate::{
     ActiveTheme, ElementExt, Icon, IconName, StyleSized as _, StyledExt, VirtualListScrollHandle,
@@ -9,16 +9,18 @@ use crate::{
     },
     h_flex,
     menu::{ContextMenuExt, PopupMenu},
-    scroll::{ScrollableMask, Scrollbar},
+    scroll::{ScrollableMask, Scrollbar, ScrollbarMode},
     v_flex,
 };
 use gpui::{
-    AnyElement, AppContext, AvailableSpace, Axis, Bounds, ClickEvent, ContentMask, Context, Div,
-    DragMoveEvent, Element, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    GlobalElementId, InteractiveElement, IntoElement, ListSizingBehavior, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, Render, ScrollStrategy, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled, Task, TextAlign, UniformListScrollHandle, Window, div,
-    point, prelude::FluentBuilder, px, size, uniform_list,
+    AnyElement, AppContext, AvailableSpace, Axis, BorderStyle, Bounds, ClickEvent, ContentMask,
+    Context, Corners, Div, DragMoveEvent, Edges, Element, ElementId, Entity, EventEmitter,
+    FocusHandle, Focusable, Font, GlobalElementId, Hsla, InteractiveElement, IntoElement,
+    ListSizingBehavior, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PaintQuad,
+    ParentElement, Pixels, Point, Render, ScrollStrategy, ShapedLine, SharedString, Size, Stateful,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, TextAlign,
+    TextRun, UniformListScrollHandle, WeakEntity, Window, div, fill, point, prelude::FluentBuilder,
+    px, rems, size, uniform_list,
 };
 use rust_i18n::t;
 use smallvec::SmallVec;
@@ -178,32 +180,139 @@ struct VisibleBodyCols {
     scroll_offset_x: Pixels,
 }
 
-/// Lightweight element that lays out and paints one row's precomputed visible
-/// scrollable cells directly against the shared horizontal offset.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellBand {
+    LeftFixed,
+    Scrollable,
+    RightFixed,
+}
+
+struct PreparedTextCell {
+    band: CellBand,
+    col_ix: usize,
+    bounds: Bounds<Pixels>,
+    bg: Option<Hsla>,
+    highlighted_col: bool,
+    selected: bool,
+    right_clicked: bool,
+    text_origin: Point<Pixels>,
+    line_height: Pixels,
+    needs_clip: bool,
+    shaped: ShapedLine,
+    a11y_label: Option<SharedString>,
+}
+
+struct PreparedElementCell {
+    band: CellBand,
+    element: AnyElement,
+}
+
+struct TableRowPrepaintState {
+    row_bounds: Bounds<Pixels>,
+    scrollable_bounds: Bounds<Pixels>,
+    left_fixed_width: Pixels,
+    right_fixed_width: Pixels,
+    right_fixed_origin_x: Pixels,
+    fixed_cols_border: bool,
+    fixed_border_color: Hsla,
+    table_active: Hsla,
+    table_active_border: Hsla,
+    cell_selectable: bool,
+    scale_factor: f32,
+    text_cells: Vec<PreparedTextCell>,
+    element_cells: SmallVec<[PreparedElementCell; 4]>,
+}
+
+/// Step back one UTF-8 character boundary from `byte_ix`.
+#[inline]
+fn prev_char_boundary(text: &str, mut byte_ix: usize) -> usize {
+    if byte_ix == 0 {
+        return 0;
+    }
+    byte_ix = byte_ix.min(text.len()) - 1;
+    while byte_ix > 0 && !text.is_char_boundary(byte_ix) {
+        byte_ix -= 1;
+    }
+    byte_ix
+}
+
+/// Resolve the font size used by [`StyleSized::table_cell_size`] for `size`.
+#[inline]
+fn table_cell_font_size(size: crate::Size, rem_size: Pixels, inherited: Pixels) -> Pixels {
+    match size {
+        crate::Size::XSmall => rems(0.75).to_pixels(rem_size),
+        crate::Size::Small | crate::Size::Medium => rems(0.875).to_pixels(rem_size),
+        crate::Size::Large => rems(1.0).to_pixels(rem_size),
+        crate::Size::Size(_) => inherited,
+    }
+}
+
+/// Unified leaf element that lays out and paints all visible bands (left-fixed,
+/// scrollable, and right-fixed) of a single body row in one Taffy leaf node.
 ///
-/// Compared to nesting a `VirtualList` in every row, this avoids per-row
-/// `ItemSizeLayout` element state, prefix-sum comparisons, binary searches,
-/// boxed closures, and `VirtualListScrollHandle` allocations. Compared to
-/// placing cells inside a flex container with a dynamic margin, it keeps each
-/// row's Taffy subtree to a single leaf node (so `uniform_list::measure_item`
-/// builds zero cells) and shifts cells via `prepaint_at` without mutating
-/// Taffy styles during horizontal scroll (preserving GPUI Fast's layout cache).
-struct TableRowCells<D: TableDelegate> {
+/// Cells returned via [`TableDelegate::text_cell`] are shaped and painted
+/// directly with arithmetic—zero per-cell Taffy nodes, `Div`s, `Interactivity`,
+/// `ElementId`s, or `Hitbox`es—while cells returning `None` seamlessly fall
+/// back to [`TableDelegate::render_td`].
+struct TableRowContent<D: TableDelegate> {
     view: Entity<TableState<D>>,
     row_ix: usize,
     scrollable_cols: Range<usize>,
 }
 
-impl<D: TableDelegate> Element for TableRowCells<D> {
-    type RequestLayoutState = SmallVec<[AnyElement; 32]>;
-    type PrepaintState = ();
+impl<D: TableDelegate> Element for TableRowContent<D> {
+    type RequestLayoutState = ();
+    type PrepaintState = TableRowPrepaintState;
 
     fn id(&self) -> Option<ElementId> {
-        Some(self.row_ix.into())
+        Some(("table-row-content", self.row_ix).into())
     }
 
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        Some(gpui::Role::GenericContainer)
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        prepaint: &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        if prepaint.text_cells.is_empty() {
+            return;
+        }
+        let role = if prepaint.cell_selectable {
+            gpui::Role::GridCell
+        } else {
+            gpui::Role::Cell
+        };
+        let scale = prepaint.scale_factor;
+        for cell in &prepaint.text_cells {
+            let id = builder.synthetic_node_id((self.row_ix, cell.col_ix));
+            let mut node = gpui::accesskit::Node::new(role);
+            node.set_column_index(cell.col_ix);
+            if prepaint.cell_selectable {
+                node.set_selected(cell.selected);
+            }
+            if let Some(label) = &cell.a11y_label {
+                node.set_label(label.as_ref());
+            }
+            let b = cell.bounds;
+            let x0 = f32::from(b.origin.x);
+            let y0 = f32::from(b.origin.y);
+            let w = f32::from(b.size.width);
+            let h = f32::from(b.size.height);
+            node.set_bounds(gpui::accesskit::Rect {
+                x0: (x0 * scale) as f64,
+                y0: (y0 * scale) as f64,
+                x1: ((x0 + w) * scale) as f64,
+                y1: ((y0 + h) * scale) as f64,
+            });
+            builder.push_child(id, node);
+        }
     }
 
     fn request_layout(
@@ -214,9 +323,11 @@ impl<D: TableDelegate> Element for TableRowCells<D> {
         cx: &mut App,
     ) -> (gpui::LayoutId, Self::RequestLayoutState) {
         let mut style = gpui::Style::default();
+        style.flex_grow = 1.0;
+        style.flex_shrink = 1.0;
         style.size.width = gpui::relative(1.).into();
         style.size.height = gpui::relative(1.).into();
-        (window.request_layout(style, None, cx), SmallVec::new())
+        (window.request_layout(style, None, cx), ())
     }
 
     fn prepaint(
@@ -224,23 +335,227 @@ impl<D: TableDelegate> Element for TableRowCells<D> {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&gpui::InspectorElementId>,
         bounds: Bounds<Pixels>,
-        items: &mut Self::RequestLayoutState,
+        _: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        // Build cell elements inside `view.update`, then release the entity
-        // lease before laying out and prepainting cells so nested elements can
-        // safely read `TableState` and `gpui-fast` tracks layout outside the
-        // entity update scope.
-        let mut pending: SmallVec<[(AnyElement, Pixels, Pixels); 32]> = SmallVec::new();
-        let scroll_offset_x = self.view.update(cx, |table, cx| {
+        let base_text_style = window.text_style();
+        let rem_size = window.rem_size();
+        let base_font = base_text_style.font();
+        let base_color = base_text_style.color;
+        let is_rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+        let a11y_active = window.is_a11y_active();
+        let collect_labels = a11y_active || cfg!(feature = "test-support");
+        let scale_factor = window.scale_factor();
+
+        let mut text_cells: Vec<PreparedTextCell> = Vec::new();
+        let mut pending_elements: SmallVec<[(CellBand, AnyElement, Point<Pixels>, Pixels); 4]> =
+            SmallVec::new();
+
+        let (
+            scrollable_bounds,
+            left_fixed_width,
+            right_fixed_width,
+            right_fixed_origin_x,
+            fixed_cols_border,
+            fixed_border_color,
+            table_active,
+            table_active_border,
+            cell_selectable,
+        ) = self.view.update(cx, |table, cx| {
+            table.row_content_x = Some((bounds.origin.x, bounds.size.width));
+
             let visible_cols = table.visible_body_cols(self.scrollable_cols.clone(), window, cx);
-            let base_origin = table
+            let total_cols = table.col_groups.len();
+            let scroll_start = visible_cols.scrollable.start.min(total_cols);
+            let scroll_end = visible_cols.scrollable.end.min(total_cols);
+            text_cells
+                .reserve(visible_cols.visible.len() + scroll_start + (total_cols - scroll_end));
+            let left_fixed_width = table
                 .col_origins
-                .get(visible_cols.scrollable.start)
+                .get(scroll_start)
                 .copied()
                 .unwrap_or(px(0.));
+            let total_width = table.col_origins.last().copied().unwrap_or(px(0.));
+            let scroll_end_origin = table
+                .col_origins
+                .get(scroll_end)
+                .copied()
+                .unwrap_or(total_width);
+            let right_fixed_width = (total_width - scroll_end_origin).max(px(0.));
+            let scrollable_width =
+                (bounds.size.width - left_fixed_width - right_fixed_width).max(px(0.));
+            let scrollable_origin_x = bounds.origin.x + left_fixed_width;
+            let scrollable_bounds = Bounds::new(
+                point(scrollable_origin_x, bounds.origin.y),
+                size(scrollable_width, bounds.size.height),
+            );
+            let right_fixed_origin_x =
+                (bounds.origin.x + bounds.size.width - right_fixed_width).max(scrollable_origin_x);
 
+            let inherited_font_size = base_text_style.font_size.to_pixels(rem_size);
+            let font_size = table_cell_font_size(table.options.size, rem_size, inherited_font_size);
+            let line_height = base_text_style
+                .line_height
+                .to_pixels(font_size.into(), rem_size);
+            let default_padding = table.options.size.table_cell_padding();
+            let selected_cell = table.selected_cell();
+            let right_clicked_cell = table.right_clicked_cell;
+            let cell_selectable = table.cell_selectable;
+            let table_focused =
+                a11y_active && cell_selectable && table.focus_handle.is_focused(window);
+            let fixed_cols_border = table.options.fixed_cols_border;
+            let theme = cx.theme();
+            let fixed_border_color = theme.border;
+            let table_active = *theme.tokens.table_active;
+            let table_active_border = theme.table_active_border;
+
+            let mut ellipsis_cache: Option<(gpui::FontWeight, Pixels)> = None;
+            let mut prepare_col = |table: &mut TableState<D>,
+                                   cx: &mut Context<TableState<D>>,
+                                   band: CellBand,
+                                   col_ix: usize,
+                                   origin_x: Pixels,
+                                   col_width: Pixels| {
+                let is_selected = selected_cell == Some((self.row_ix, col_ix));
+                let is_right_clicked = right_clicked_cell == Some((self.row_ix, col_ix));
+                let cell_origin = point(origin_x, bounds.origin.y);
+                let cell_bounds = Bounds::new(cell_origin, size(col_width, bounds.size.height));
+
+                // Keep a real element for the single active-descendant selected
+                // cell while assistive technology is active so screen readers
+                // track focus cleanly.
+                let needs_real_active_descendant = is_selected && table_focused;
+                if !needs_real_active_descendant
+                    && let Some(text_cell) =
+                        table.delegate.text_cell(self.row_ix, col_ix, window, cx)
+                {
+                    let Some(col_group) = table.col_groups.get(col_ix) else {
+                        return;
+                    };
+                    let padding = text_cell
+                        .padding()
+                        .or(col_group.column.paddings)
+                        .unwrap_or(default_padding);
+                    let align = text_cell.align().unwrap_or(col_group.column.align);
+                    let color = text_cell.text_color().unwrap_or(base_color);
+                    let weight = text_cell.font_weight().unwrap_or(base_font.weight);
+                    let font = if weight == base_font.weight {
+                        base_font.clone()
+                    } else {
+                        Font {
+                            weight,
+                            ..base_font.clone()
+                        }
+                    };
+                    let text = text_cell.text().clone();
+                    let run = TextRun {
+                        len: text.len(),
+                        font: font.clone(),
+                        color,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    let mut shaped =
+                        window
+                            .text_system()
+                            .shape_line(text.clone(), font_size, &[run], None);
+                    let inner_left = cell_bounds.origin.x + padding.left;
+                    let inner_width =
+                        (cell_bounds.size.width - padding.left - padding.right).max(px(0.));
+                    if text_cell.is_truncated() && shaped.width() > inner_width && !text.is_empty()
+                    {
+                        let ellipsis_width = match ellipsis_cache {
+                            Some((cached_weight, w)) if cached_weight == weight => w,
+                            _ => {
+                                let ell_run = TextRun {
+                                    len: "…".len(),
+                                    font: font.clone(),
+                                    color,
+                                    background_color: None,
+                                    underline: None,
+                                    strikethrough: None,
+                                };
+                                let w = window
+                                    .text_system()
+                                    .shape_line(
+                                        SharedString::new_static("…"),
+                                        font_size,
+                                        &[ell_run],
+                                        None,
+                                    )
+                                    .width();
+                                ellipsis_cache = Some((weight, w));
+                                w
+                            }
+                        };
+                        let max_w = (inner_width - ellipsis_width).max(px(0.));
+                        let mut cut = shaped.closest_index_for_x(max_w).min(text.len());
+                        while cut > 0 && shaped.x_for_index(cut) > max_w {
+                            cut = prev_char_boundary(&text, cut);
+                        }
+                        let mut truncated = String::with_capacity(cut + "…".len());
+                        truncated.push_str(&text[..cut]);
+                        truncated.push('…');
+                        let truncated_run = TextRun {
+                            len: truncated.len(),
+                            font,
+                            color,
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        shaped = window.text_system().shape_line(
+                            truncated.into(),
+                            font_size,
+                            &[truncated_run],
+                            None,
+                        );
+                    }
+
+                    let text_width = shaped.width();
+                    let text_x = match (align, is_rtl) {
+                        (TextAlign::Center, _) => inner_left + (inner_width - text_width) * 0.5,
+                        (TextAlign::Right, false) | (TextAlign::Left, true) => {
+                            inner_left + inner_width - text_width
+                        }
+                        (TextAlign::Left, false) | (TextAlign::Right, true) => inner_left,
+                    };
+                    let text_y =
+                        cell_bounds.origin.y + (cell_bounds.size.height - line_height) * 0.5;
+                    let needs_clip = text_width > inner_width || text_x < cell_bounds.origin.x;
+                    let a11y_label = if collect_labels {
+                        table
+                            .delegate
+                            .cell_label(self.row_ix, col_ix, cx)
+                            .or_else(|| Some(text))
+                    } else {
+                        None
+                    };
+                    let highlighted_col = table.is_highlighted_column(col_ix);
+
+                    text_cells.push(PreparedTextCell {
+                        band,
+                        col_ix,
+                        bounds: cell_bounds,
+                        bg: text_cell.bg(),
+                        highlighted_col,
+                        selected: is_selected,
+                        right_clicked: is_right_clicked,
+                        text_origin: point(text_x, text_y),
+                        line_height,
+                        needs_clip,
+                        shaped,
+                        a11y_label,
+                    });
+                } else {
+                    let cell = table.render_scrollable_cell(self.row_ix, col_ix, window, cx);
+                    pending_elements.push((band, cell, cell_origin, col_width));
+                }
+            };
+
+            // 1. Scrollable visible columns
             for col_ix in visible_cols.visible.clone() {
                 let Some(&col_origin) = table.col_origins.get(col_ix) else {
                     continue;
@@ -248,32 +563,137 @@ impl<D: TableDelegate> Element for TableRowCells<D> {
                 let Some(col_width) = table.col_groups.get(col_ix).map(|col| col.width) else {
                     continue;
                 };
-
-                let cell = table.render_scrollable_cell(self.row_ix, col_ix, window, cx);
-                pending.push((cell, col_origin - base_origin, col_width));
+                let origin_x = scrollable_origin_x
+                    + (col_origin - left_fixed_width)
+                    + visible_cols.scroll_offset_x;
+                prepare_col(table, cx, CellBand::Scrollable, col_ix, origin_x, col_width);
             }
 
-            visible_cols.scroll_offset_x
+            // 2. Left-fixed columns
+            for col_ix in 0..scroll_start {
+                let Some(&col_origin) = table.col_origins.get(col_ix) else {
+                    continue;
+                };
+                let Some(col_width) = table.col_groups.get(col_ix).map(|col| col.width) else {
+                    continue;
+                };
+                prepare_col(
+                    table,
+                    cx,
+                    CellBand::LeftFixed,
+                    col_ix,
+                    bounds.origin.x + col_origin,
+                    col_width,
+                );
+            }
+
+            // 3. Right-fixed columns
+            for col_ix in scroll_end..total_cols {
+                let Some(&col_origin) = table.col_origins.get(col_ix) else {
+                    continue;
+                };
+                let Some(col_width) = table.col_groups.get(col_ix).map(|col| col.width) else {
+                    continue;
+                };
+                prepare_col(
+                    table,
+                    cx,
+                    CellBand::RightFixed,
+                    col_ix,
+                    right_fixed_origin_x + (col_origin - scroll_end_origin),
+                    col_width,
+                );
+            }
+
+            (
+                scrollable_bounds,
+                left_fixed_width,
+                right_fixed_width,
+                right_fixed_origin_x,
+                fixed_cols_border,
+                fixed_border_color,
+                table_active,
+                table_active_border,
+                cell_selectable,
+            )
         });
 
-        if pending.is_empty() {
-            return;
+        #[cfg(feature = "test-support")]
+        if !text_cells.is_empty() {
+            let role = if cell_selectable {
+                gpui::Role::GridCell
+            } else {
+                gpui::Role::Cell
+            };
+            for cell in &text_cells {
+                let selected = cell_selectable.then_some(cell.selected);
+                let record = |window: &mut Window| {
+                    gpui_base::test_support::record_synthetic_element(
+                        table_cell_id(self.row_ix, cell.col_ix),
+                        role,
+                        cell.a11y_label.clone(),
+                        selected,
+                        cell.bounds,
+                        window,
+                    );
+                };
+                if cell.band == CellBand::Scrollable {
+                    window.with_content_mask(
+                        Some(ContentMask {
+                            bounds: scrollable_bounds,
+                        }),
+                        record,
+                    );
+                } else {
+                    record(window);
+                }
+            }
         }
 
-        let content_mask = ContentMask { bounds };
-        window.with_content_mask(Some(content_mask), |window| {
-            for (mut cell, rel_origin, col_width) in pending {
-                let item_origin = bounds.origin + point(rel_origin + scroll_offset_x, px(0.));
+        let mut element_cells: SmallVec<[PreparedElementCell; 4]> =
+            SmallVec::with_capacity(pending_elements.len());
+        if !pending_elements.is_empty() {
+            for (band, mut cell, item_origin, col_width) in pending_elements {
                 let available_space = size(
                     AvailableSpace::Definite(col_width),
                     AvailableSpace::Definite(bounds.size.height),
                 );
-
-                cell.layout_as_root(available_space, window, cx);
-                cell.prepaint_at(item_origin, window, cx);
-                items.push(cell);
+                let mut prepaint_cell = |window: &mut Window| {
+                    cell.layout_as_root(available_space, window, cx);
+                    cell.prepaint_at(item_origin, window, cx);
+                };
+                if band == CellBand::Scrollable {
+                    window.with_content_mask(
+                        Some(ContentMask {
+                            bounds: scrollable_bounds,
+                        }),
+                        prepaint_cell,
+                    );
+                } else {
+                    prepaint_cell(window);
+                }
+                element_cells.push(PreparedElementCell {
+                    band,
+                    element: cell,
+                });
             }
-        });
+        }
+
+        TableRowPrepaintState {
+            row_bounds: bounds,
+            scrollable_bounds,
+            left_fixed_width,
+            right_fixed_width,
+            right_fixed_origin_x,
+            fixed_cols_border,
+            fixed_border_color,
+            table_active,
+            table_active_border,
+            cell_selectable,
+            scale_factor,
+            text_cells,
+            element_cells,
+        }
     }
 
     fn paint(
@@ -281,15 +701,200 @@ impl<D: TableDelegate> Element for TableRowCells<D> {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&gpui::InspectorElementId>,
         _bounds: Bounds<Pixels>,
-        items: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
+        _: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
-        // The enclosing scrollable row container (`overflow_hidden`) already
-        // installs the paint content mask.
-        for item in items.iter_mut() {
-            item.paint(window, cx);
+        let table_active = prepaint.table_active;
+        let table_active_border = prepaint.table_active_border;
+
+        let paint_text_cell = |cell: &PreparedTextCell, window: &mut Window, cx: &mut App| {
+            if cell.highlighted_col {
+                window.paint_quad(fill(cell.bounds, table_active));
+            }
+            if let Some(bg) = cell.bg {
+                window.paint_quad(fill(cell.bounds, bg));
+            }
+            if !cell.shaped.text.is_empty() {
+                if cell.needs_clip {
+                    window.with_content_mask(
+                        Some(ContentMask {
+                            bounds: cell.bounds,
+                        }),
+                        |window| {
+                            let _ = cell.shaped.paint(
+                                cell.text_origin,
+                                cell.line_height,
+                                TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                        },
+                    );
+                } else {
+                    let _ = cell.shaped.paint(
+                        cell.text_origin,
+                        cell.line_height,
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
+                }
+            }
+            if cell.selected {
+                window.paint_quad(PaintQuad {
+                    bounds: cell.bounds,
+                    corner_radii: Corners::default(),
+                    background: table_active.into(),
+                    border_widths: Edges::all(px(1.)),
+                    border_color: table_active_border,
+                    border_style: BorderStyle::default(),
+                });
+            } else if cell.right_clicked {
+                window.paint_quad(PaintQuad {
+                    bounds: cell.bounds,
+                    corner_radii: Corners::default(),
+                    background: gpui::transparent_black().into(),
+                    border_widths: Edges::all(px(1.)),
+                    border_color: table_active_border.opacity(0.5),
+                    border_style: BorderStyle::default(),
+                });
+            }
+        };
+
+        // 1. Scrollable band (clipped to scrollable viewport so it never bleeds under fixed cols)
+        let has_scrollable_text = prepaint
+            .text_cells
+            .iter()
+            .any(|c| c.band == CellBand::Scrollable);
+        let has_scrollable_el = prepaint
+            .element_cells
+            .iter()
+            .any(|c| c.band == CellBand::Scrollable);
+        if has_scrollable_text || has_scrollable_el {
+            window.with_content_mask(
+                Some(ContentMask {
+                    bounds: prepaint.scrollable_bounds,
+                }),
+                |window| {
+                    for cell in &prepaint.text_cells {
+                        if cell.band == CellBand::Scrollable {
+                            paint_text_cell(cell, window, cx);
+                        }
+                    }
+                    for cell in &mut prepaint.element_cells {
+                        if cell.band == CellBand::Scrollable {
+                            cell.element.paint(window, cx);
+                        }
+                    }
+                },
+            );
+        }
+
+        // 2. Left-fixed band + inner edge border
+        for cell in &prepaint.text_cells {
+            if cell.band == CellBand::LeftFixed {
+                paint_text_cell(cell, window, cx);
+            }
+        }
+        for cell in &mut prepaint.element_cells {
+            if cell.band == CellBand::LeftFixed {
+                cell.element.paint(window, cx);
+            }
+        }
+        if prepaint.fixed_cols_border && prepaint.left_fixed_width > px(0.) {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(
+                        prepaint.row_bounds.origin.x + prepaint.left_fixed_width - px(1.),
+                        prepaint.row_bounds.origin.y,
+                    ),
+                    size(px(1.), prepaint.row_bounds.size.height),
+                ),
+                prepaint.fixed_border_color,
+            ));
+        }
+
+        // 3. Right-fixed band + inner edge border
+        for cell in &prepaint.text_cells {
+            if cell.band == CellBand::RightFixed {
+                paint_text_cell(cell, window, cx);
+            }
+        }
+        for cell in &mut prepaint.element_cells {
+            if cell.band == CellBand::RightFixed {
+                cell.element.paint(window, cx);
+            }
+        }
+        if prepaint.fixed_cols_border && prepaint.right_fixed_width > px(0.) {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(prepaint.right_fixed_origin_x, prepaint.row_bounds.origin.y),
+                    size(px(1.), prepaint.row_bounds.size.height),
+                ),
+                prepaint.fixed_border_color,
+            ));
+        }
+
+        // 4. Single per-row cell pointer dispatch when `cell_selectable` is on
+        //    and at least one cell took the zero-hitbox text path.
+        if prepaint.cell_selectable && !prepaint.text_cells.is_empty() {
+            let row_bounds = prepaint.row_bounds;
+            let row_ix = self.row_ix;
+            let view = self.view.clone();
+            let pressed_col: Rc<Cell<Option<usize>>> = Rc::new(Cell::new(None));
+
+            window.on_mouse_event({
+                let view = view.clone();
+                let pressed_col = pressed_col.clone();
+                move |e: &MouseDownEvent, phase, window, cx| {
+                    if !phase.bubble() || !row_bounds.contains(&e.position) {
+                        return;
+                    }
+                    let col_ix = view.read(cx).col_at_x(e.position.x);
+                    match e.button {
+                        MouseButton::Left => {
+                            pressed_col.set(col_ix);
+                        }
+                        MouseButton::Right => {
+                            if let Some(col_ix) = col_ix {
+                                view.update(cx, |table, cx| {
+                                    table.on_cell_right_click(e, row_ix, col_ix, window, cx);
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+
+            window.on_mouse_event({
+                move |e: &MouseUpEvent, phase, _window, cx| {
+                    if !phase.bubble() || e.button != MouseButton::Left {
+                        return;
+                    }
+                    let Some(down_col) = pressed_col.replace(None) else {
+                        return;
+                    };
+                    if !row_bounds.contains(&e.position) {
+                        return;
+                    }
+                    if view.read(cx).col_at_x(e.position.x) == Some(down_col) {
+                        view.update(cx, |table, cx| {
+                            table.on_cell_click_at(
+                                e.click_count,
+                                e.modifiers,
+                                row_ix,
+                                down_col,
+                                cx,
+                            );
+                        });
+                    }
+                }
+            });
         }
     }
 }
@@ -380,6 +985,139 @@ fn visible_scrollable_col_range(
 ///     }
 /// });
 /// ```
+/// Scrollbar handle adapter that flags when scrollbar interaction (thumb drag
+/// or track click) mutates the scroll offset, so the cached table content view
+/// redraws on the same frame while fade/hover animations leave it untouched.
+struct NotifyingScrollbarHandle<H> {
+    inner: H,
+    mutated: Rc<Cell<bool>>,
+}
+
+impl<H: Clone> Clone for NotifyingScrollbarHandle<H> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            mutated: self.mutated.clone(),
+        }
+    }
+}
+
+impl<H: ScrollbarHandle> ScrollbarHandle for NotifyingScrollbarHandle<H> {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        self.inner.viewport_bounds()
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        self.inner.offset()
+    }
+
+    fn set_offset(&self, offset: Point<Pixels>) {
+        self.mutated.set(true);
+        self.inner.set_offset(offset);
+    }
+
+    fn content_size(&self) -> Size<Pixels> {
+        self.inner.content_size()
+    }
+
+    fn start_drag(&self) {
+        self.inner.start_drag();
+    }
+
+    fn end_drag(&self) {
+        self.inner.end_drag();
+    }
+}
+
+/// Isolated view that owns the table's vertical and horizontal scrollbars.
+///
+/// Keeping scrollbars in their own `Entity` prevents their 60 Hz fade-in /
+/// fade-out animation frames, idle timers, and hover updates from marking
+/// `TableContent` dirty or invalidating `uniform_list`'s `ScrollRowCache`.
+struct TableScrollbars {
+    vertical_handle: NotifyingScrollbarHandle<UniformListScrollHandle>,
+    horizontal_handle: NotifyingScrollbarHandle<VirtualListScrollHandle>,
+    offset_mutated: Rc<Cell<bool>>,
+    fixed_widths: Rc<Cell<(Pixels, Pixels)>>,
+    header_band_height: Pixels,
+    scrollbar_visible: Edges<bool>,
+    scrollbar_mode: Option<ScrollbarMode>,
+    has_rows: bool,
+}
+
+impl TableScrollbars {
+    fn take_offset_mutated(&self) -> bool {
+        self.offset_mutated.replace(false)
+    }
+}
+
+impl Render for TableScrollbars {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (left_fixed_width, right_fixed_width) = self.fixed_widths.get();
+        let mode = self.scrollbar_mode;
+        div()
+            .absolute()
+            .top_0()
+            .size_full()
+            .when(self.scrollbar_visible.bottom, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .left(left_fixed_width)
+                        .right(right_fixed_width)
+                        .bottom_0()
+                        .h(Scrollbar::width())
+                        .child(
+                            Scrollbar::horizontal(&self.horizontal_handle)
+                                .viewport_from_layout()
+                                .when_some(mode, |this, mode| this.mode(mode)),
+                        ),
+                )
+            })
+            .when(self.scrollbar_visible.right && self.has_rows, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top(self.header_band_height)
+                        .right_0()
+                        .bottom_0()
+                        .w(Scrollbar::width())
+                        .child(
+                            Scrollbar::vertical(&self.vertical_handle)
+                                .viewport_from_layout()
+                                .when_some(mode, |this, mode| this.mode(mode))
+                                .max_fps(60),
+                        ),
+                )
+            })
+    }
+}
+
+/// Cached inner view for [`TableState`]'s header, body rows, and scroll masks.
+///
+/// Observes `TableState` so any table mutation invalidates this view on the
+/// same frame, while scrollbar-only notifications bypass it completely.
+struct TableContent<D: TableDelegate> {
+    table: WeakEntity<TableState<D>>,
+    _observe: Subscription,
+}
+
+impl<D: TableDelegate> Render for TableContent<D> {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(table) = self.table.upgrade() else {
+            return gpui::Empty.into_any_element();
+        };
+        table.update(cx, |table, cx| table.render_content(window, cx))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ContentSnapshot {
+    rows_count: usize,
+    columns_count: usize,
+    loading: bool,
+}
+
 #[derive(Clone)]
 pub(crate) struct HeaderCell {
     pub label: SharedString,
@@ -487,6 +1225,24 @@ pub struct TableState<D: TableDelegate> {
     /// the body `uniform_list` renders its rows, and filled by the first row
     /// prepainted afterwards; see [`Self::visible_body_cols`].
     visible_body_cols: Option<VisibleBodyCols>,
+    /// Horizontal `(origin_x, width)` of `TableRowContent` recorded during
+    /// prepaint so pointer clicks map to a column in O(log C).
+    row_content_x: Option<(Pixels, Pixels)>,
+
+    /// Cached table content view (header + body + scroll masks), isolated from
+    /// scrollbar animations.
+    content: Entity<TableContent<D>>,
+    /// Isolated scrollbar overlay view so 60 Hz fade animations do not rebuild
+    /// `TableContent` or invalidate `uniform_list`'s `ScrollRowCache`.
+    scrollbars: Entity<TableScrollbars>,
+    /// Shared `(left_fixed, right_fixed)` header column widths read by `TableScrollbars`.
+    fixed_widths: Rc<Cell<(Pixels, Pixels)>>,
+    /// Incremented when parent-supplied `TableOptions` or delegate dimensions
+    /// change without a prior `cx.notify()` on `TableState`, busting `content`'s
+    /// cache on the same frame.
+    content_generation: u64,
+    last_content_snapshot: Option<ContentSnapshot>,
+    _scrollbars_observe: Subscription,
 
     _measure: Vec<Duration>,
     _load_more_task: Task<()>,
@@ -498,6 +1254,41 @@ where
 {
     /// Create a new TableState with the given delegate.
     pub fn new(delegate: D, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        let horizontal_scroll_handle = VirtualListScrollHandle::new();
+        let vertical_scroll_handle = UniformListScrollHandle::new();
+        let table_entity = cx.entity();
+        let table_weak = table_entity.downgrade();
+        let content = cx.new(|cx| {
+            let _observe = cx.observe(&table_entity, |_, _, cx| cx.notify());
+            TableContent {
+                table: table_weak,
+                _observe,
+            }
+        });
+        let offset_mutated = Rc::new(Cell::new(false));
+        let fixed_widths = Rc::new(Cell::new((px(0.), px(0.))));
+        let scrollbars = cx.new(|_| TableScrollbars {
+            vertical_handle: NotifyingScrollbarHandle {
+                inner: vertical_scroll_handle.clone(),
+                mutated: offset_mutated.clone(),
+            },
+            horizontal_handle: NotifyingScrollbarHandle {
+                inner: horizontal_scroll_handle.clone(),
+                mutated: offset_mutated.clone(),
+            },
+            offset_mutated,
+            fixed_widths: fixed_widths.clone(),
+            header_band_height: px(0.),
+            scrollbar_visible: Edges::all(true),
+            scrollbar_mode: None,
+            has_rows: false,
+        });
+        let _scrollbars_observe = cx.observe(&scrollbars, |this, scrollbars, cx| {
+            if scrollbars.read(cx).take_offset_mutated() {
+                this.content.update(cx, |_, cx| cx.notify());
+            }
+        });
+
         let mut this = Self {
             focus_handle: cx.focus_handle().tab_stop(true),
             options: TableOptions::default(),
@@ -505,8 +1296,8 @@ where
             col_groups: Vec::new(),
             col_origins: vec![px(0.)],
             header_layout: Vec::new(),
-            horizontal_scroll_handle: VirtualListScrollHandle::new(),
-            vertical_scroll_handle: UniformListScrollHandle::new(),
+            horizontal_scroll_handle,
+            vertical_scroll_handle,
             selection_mode: SelectionMode::Row,
             selected_row: None,
             right_clicked_row: None,
@@ -523,6 +1314,13 @@ where
             visible_range: TableVisibleRange::default(),
             pending_scroll_to_col: None,
             visible_body_cols: None,
+            row_content_x: None,
+            content,
+            scrollbars,
+            fixed_widths,
+            content_generation: 0,
+            last_content_snapshot: None,
+            _scrollbars_observe,
             loop_selection: true,
             col_selectable: true,
             row_selectable: true,
@@ -539,6 +1337,13 @@ where
 
         this.prepare_col_groups(cx);
         this
+    }
+
+    pub(super) fn sync_options(&mut self, options: TableOptions) {
+        if self.options != options {
+            self.options = options;
+            self.content_generation = self.content_generation.wrapping_add(1);
+        }
     }
 
     /// Returns a reference to the delegate.
@@ -1140,8 +1945,60 @@ where
 
     /// Whether a click on a row selects it, see `select_on_modifier_click`.
     fn selects_row_on_click(&self, e: &ClickEvent, cx: &App) -> bool {
-        let modifiers = e.modifiers();
+        self.selects_row_with_modifiers(e.modifiers(), cx)
+    }
+
+    fn selects_row_with_modifiers(&self, modifiers: Modifiers, cx: &App) -> bool {
         self.select_on_modifier_click || !(modifiers.secondary(cx) || modifiers.shift)
+    }
+
+    fn col_at_x(&self, x: Pixels) -> Option<usize> {
+        let (content_left, content_width) = self.row_content_x?;
+        if x < content_left || x >= content_left + content_width {
+            return None;
+        }
+        let scrollable_cols = self.scrollable_cols();
+        let total_cols = self.col_groups.len();
+        let scroll_start = scrollable_cols.start.min(total_cols);
+        let scroll_end = scrollable_cols.end.min(total_cols);
+        let left_width = self
+            .col_origins
+            .get(scroll_start)
+            .copied()
+            .unwrap_or(px(0.));
+        let total_width = self.col_origins.last().copied().unwrap_or(px(0.));
+        let scroll_end_origin = self
+            .col_origins
+            .get(scroll_end)
+            .copied()
+            .unwrap_or(total_width);
+        let right_width = (total_width - scroll_end_origin).max(px(0.));
+
+        let rel_x = x - content_left;
+        if scroll_start > 0 && rel_x < left_width {
+            let idx = self.col_origins[1..=scroll_start].partition_point(|&end| end <= rel_x);
+            return (idx < scroll_start).then_some(idx);
+        }
+
+        let right_origin =
+            (content_left + content_width - right_width).max(content_left + left_width);
+        if scroll_end < total_cols && x >= right_origin {
+            let rel_right = x - right_origin + scroll_end_origin;
+            let rel_idx = self.col_origins[scroll_end + 1..=total_cols]
+                .partition_point(|&end| end <= rel_right);
+            let col_ix = scroll_end + rel_idx;
+            return (col_ix < total_cols).then_some(col_ix);
+        }
+
+        let scroll_offset_x = self.horizontal_scroll_handle.offset().x;
+        let scroll_rel = x - (content_left + left_width) - scroll_offset_x + left_width;
+        if scroll_rel < left_width || scroll_rel >= scroll_end_origin {
+            return None;
+        }
+        let rel_idx = self.col_origins[scroll_start + 1..=scroll_end]
+            .partition_point(|&end| end <= scroll_rel);
+        let col_ix = scroll_start + rel_idx;
+        (col_ix < scroll_end).then_some(col_ix)
     }
 
     fn on_col_head_click(&mut self, col_ix: usize, _: &mut Window, cx: &mut Context<Self>) {
@@ -1168,13 +2025,24 @@ where
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.on_cell_click_at(e.click_count(), e.modifiers(), row_ix, col_ix, cx);
+    }
+
+    fn on_cell_click_at(
+        &mut self,
+        click_count: usize,
+        modifiers: Modifiers,
+        row_ix: usize,
+        col_ix: usize,
+        cx: &mut Context<Self>,
+    ) {
         if !self.cell_selectable {
             return;
         }
 
         cx.stop_propagation();
 
-        let is_double_click = e.click_count() == 2;
+        let is_double_click = click_count == 2;
 
         // When the row header column is hidden, a single click on the
         // already-selected cell escalates the selection to the entire row —
@@ -1186,7 +2054,7 @@ where
             && self.row_selectable
             && is_reselect
             && !is_double_click
-            && self.selects_row_on_click(e, cx);
+            && self.selects_row_with_modifiers(modifiers, cx);
         if should_escalate_to_row {
             self.select_row(row_ix, true, cx);
             return;
@@ -1874,23 +2742,6 @@ where
             .when_some(label, |this, label| this.aria_label(label))
     }
 
-    /// Show Column selection style, when the column is selected and the selection state is Column.
-    /// Note: When a cell is selected, column selection style is not shown.
-    fn render_col_wrap(
-        &self,
-        _row_ix: Option<usize>,
-        col_ix: usize,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        h_flex()
-            .h_full()
-            .flex_shrink_0()
-            .when(self.is_highlighted_column(col_ix), |column| {
-                column.bg(cx.theme().tokens.table_active)
-            })
-    }
-
     fn is_highlighted_column(&self, col_ix: usize) -> bool {
         self.col_selectable
             && self.selected_col() == Some(col_ix)
@@ -2385,6 +3236,10 @@ where
         if right_columns_start == total_cols {
             self.fixed_right_head_cols_bounds = Bounds::default();
         }
+        self.fixed_widths.set((
+            self.fixed_head_cols_bounds.size.width,
+            self.fixed_right_head_cols_bounds.size.width,
+        ));
 
         let mut header = self.delegate_mut().render_header(window, cx);
         let style = header.style().clone();
@@ -2610,9 +3465,15 @@ where
             )
             .children(self.render_fixed_cols_border(side, cx))
             .on_prepaint(move |bounds, _, cx| {
-                view.update(cx, |table, _| match side {
-                    ColumnFixed::Left => table.fixed_head_cols_bounds = bounds,
-                    ColumnFixed::Right => table.fixed_right_head_cols_bounds = bounds,
+                view.update(cx, |table, _| {
+                    match side {
+                        ColumnFixed::Left => table.fixed_head_cols_bounds = bounds,
+                        ColumnFixed::Right => table.fixed_right_head_cols_bounds = bounds,
+                    }
+                    table.fixed_widths.set((
+                        table.fixed_head_cols_bounds.size.width,
+                        table.fixed_right_head_cols_bounds.size.width,
+                    ));
                 })
             })
     }
@@ -2863,36 +3724,10 @@ where
                 .when(self.cell_selectable && self.row_header, |this| {
                     this.child(self.render_row_header_cell(row_ix, false, cx))
                 })
-                .when(scrollable_cols.start > 0, |this| {
-                    this.child(self.render_fixed_cells(
-                        row_ix,
-                        0..scrollable_cols.start,
-                        ColumnFixed::Left,
-                        window,
-                        cx,
-                    ))
-                })
-                .child(
-                    h_flex()
-                        .flex_1()
-                        .h_full()
-                        .overflow_hidden()
-                        .relative()
-                        .child(TableRowCells {
-                            view: cx.entity(),
-                            row_ix,
-                            scrollable_cols: scrollable_cols.clone(),
-                        })
-                        .child(self.delegate.render_last_empty_col(window, cx)),
-                )
-                .when(scrollable_cols.end < self.col_groups.len(), |this| {
-                    this.child(self.render_fixed_cells(
-                        row_ix,
-                        scrollable_cols.end..self.col_groups.len(),
-                        ColumnFixed::Right,
-                        window,
-                        cx,
-                    ))
+                .child(TableRowContent {
+                    view: cx.entity(),
+                    row_ix,
+                    scrollable_cols,
                 })
                 // Row selected style
                 .when(is_selected, |this| {
@@ -2961,71 +3796,6 @@ where
         }
     }
 
-    /// Render the body cells of the fixed columns `cols` pinned to `side`.
-    fn render_fixed_cells(
-        &mut self,
-        row_ix: usize,
-        cols: Range<usize>,
-        side: ColumnFixed,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let items: Vec<_> = cols
-            .map(|col_ix| {
-                let is_cell_selected = self.selected_cell() == Some((row_ix, col_ix));
-                let is_cell_right_clicked = self.right_clicked_cell == Some((row_ix, col_ix));
-
-                let cell = self
-                    .prepare_body_cell(row_ix, col_ix, window, cx)
-                    .id(table_cell_id(row_ix, col_ix))
-                    .test_support();
-                self.render_col_wrap(Some(row_ix), col_ix, window, cx)
-                    .child(
-                        self.a11y_cell(cell, row_ix, col_ix, window, cx)
-                            .relative()
-                            .child(self.measure_render_td(row_ix, col_ix, window, cx))
-                            .when(is_cell_selected, |this| {
-                                this.child(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .bg(cx.theme().tokens.table_active)
-                                        .border_1()
-                                        .border_color(cx.theme().table_active_border),
-                                )
-                            })
-                            .when(is_cell_right_clicked && !is_cell_selected, |this| {
-                                this.child(
-                                    div()
-                                        .absolute()
-                                        .inset_0()
-                                        .border_1()
-                                        .border_color(cx.theme().table_active_border.opacity(0.5)),
-                                )
-                            })
-                            .when(self.cell_selectable, |this| {
-                                this.on_click(cx.listener(move |table, e, window, cx| {
-                                    table.on_cell_click(e, row_ix, col_ix, window, cx);
-                                }))
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    cx.listener(move |table, e, window, cx| {
-                                        table.on_cell_right_click(e, row_ix, col_ix, window, cx);
-                                    }),
-                                )
-                            }),
-                    )
-            })
-            .collect();
-
-        h_flex()
-            .relative()
-            .h_full()
-            .flex_shrink_0()
-            .children(items)
-            .children(self.render_fixed_cols_border(side, cx))
-    }
-
     /// Calculate the extra rows needed to fill the table empty space when `stripe` is true.
     fn calculate_extra_rows_needed(
         &self,
@@ -3086,61 +3856,7 @@ where
         self._measure.clear();
     }
 
-    fn render_vertical_scrollbar(
-        &mut self,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        Some(
-            div()
-                .absolute()
-                .top(self.header_band_height())
-                .right_0()
-                .bottom_0()
-                .w(Scrollbar::width())
-                .child(
-                    Scrollbar::vertical(&self.vertical_scroll_handle)
-                        .viewport_from_layout()
-                        .when_some(self.options.scrollbar_mode, |this, mode| this.mode(mode))
-                        .max_fps(60),
-                ),
-        )
-    }
-
-    fn render_horizontal_scrollbar(
-        &mut self,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> impl IntoElement {
-        div()
-            .absolute()
-            .left(self.fixed_head_cols_bounds.size.width)
-            .right(self.fixed_right_head_cols_bounds.size.width)
-            .bottom_0()
-            .h(Scrollbar::width())
-            .child(
-                Scrollbar::horizontal(&self.horizontal_scroll_handle)
-                    .viewport_from_layout()
-                    .when_some(self.options.scrollbar_mode, |this, mode| this.mode(mode)),
-            )
-    }
-}
-
-impl<D> Focusable for TableState<D>
-where
-    D: TableDelegate,
-{
-    fn focus_handle(&self, _cx: &gpui::App) -> FocusHandle {
-        self.focus_handle.clone()
-    }
-}
-impl<D> EventEmitter<TableEvent> for TableState<D> where D: TableDelegate {}
-
-impl<D> Render for TableState<D>
-where
-    D: TableDelegate,
-{
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.measure(window, cx);
 
         let columns_count = self.delegate.columns_count(cx);
@@ -3238,6 +3954,30 @@ where
                                 render_rows_count,
                                 cx.processor(
                                     move |table, visible_range: Range<usize>, window, cx| {
+                                        #[cfg(feature = "gpui-fast")]
+                                        {
+                                            table.visible_body_cols = None;
+                                            table.load_more_if_need(
+                                                rows_count,
+                                                visible_range.end,
+                                                window,
+                                                cx,
+                                            );
+                                            table.update_visible_range_if_need(
+                                                visible_range.clone(),
+                                                rows_count,
+                                                Axis::Vertical,
+                                                window,
+                                                cx,
+                                            );
+                                            if visible_range.start >= rows_count {
+                                                table.scroll_to_row(
+                                                    rows_count.saturating_sub(1),
+                                                    cx,
+                                                );
+                                            }
+                                        }
+
                                         let mut items = Vec::with_capacity(
                                             visible_range.end.saturating_sub(visible_range.start),
                                         );
@@ -3260,30 +4000,42 @@ where
                                     },
                                 ),
                             )
-                            .on_visible_range(cx.processor(
-                                move |table, visible_range: Range<usize>, window, cx| {
-                                    // Rows recompute it on their first prepaint after this render.
-                                    table.visible_body_cols = None;
+                            .map(|list| {
+                                #[cfg(not(feature = "gpui-fast"))]
+                                {
+                                    list.on_visible_range(cx.processor(
+                                        move |table, visible_range: Range<usize>, window, cx| {
+                                            // Rows recompute it on their first prepaint after this render.
+                                            table.visible_body_cols = None;
 
-                                    table.load_more_if_need(
-                                        rows_count,
-                                        visible_range.end,
-                                        window,
-                                        cx,
-                                    );
-                                    table.update_visible_range_if_need(
-                                        visible_range.clone(),
-                                        rows_count,
-                                        Axis::Vertical,
-                                        window,
-                                        cx,
-                                    );
+                                            table.load_more_if_need(
+                                                rows_count,
+                                                visible_range.end,
+                                                window,
+                                                cx,
+                                            );
+                                            table.update_visible_range_if_need(
+                                                visible_range.clone(),
+                                                rows_count,
+                                                Axis::Vertical,
+                                                window,
+                                                cx,
+                                            );
 
-                                    if visible_range.start >= rows_count {
-                                        table.scroll_to_row(rows_count.saturating_sub(1), cx);
-                                    }
-                                },
-                            ))
+                                            if visible_range.start >= rows_count {
+                                                table.scroll_to_row(
+                                                    rows_count.saturating_sub(1),
+                                                    cx,
+                                                );
+                                            }
+                                        },
+                                    ))
+                                }
+                                #[cfg(feature = "gpui-fast")]
+                                {
+                                    list
+                                }
+                            })
                             .flex_grow_1()
                             .size_full()
                             .with_sizing_behavior(ListSizingBehavior::Auto)
@@ -3330,24 +4082,66 @@ where
                         }))
                     })
             })
+            .into_any_element()
+    }
+}
+
+impl<D> Focusable for TableState<D>
+where
+    D: TableDelegate,
+{
+    fn focus_handle(&self, _cx: &gpui::App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+impl<D> EventEmitter<TableEvent> for TableState<D> where D: TableDelegate {}
+
+impl<D> Render for TableState<D>
+where
+    D: TableDelegate,
+{
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows_count = self.delegate.rows_count(cx);
+        let columns_count = self.delegate.columns_count(cx);
+        let loading = self.delegate.loading(cx);
+        let snapshot = ContentSnapshot {
+            rows_count,
+            columns_count,
+            loading,
+        };
+        if self.last_content_snapshot != Some(snapshot) {
+            self.last_content_snapshot = Some(snapshot);
+            self.content_generation = self.content_generation.wrapping_add(1);
+        }
+
+        let header_band_height = self.header_band_height();
+        let scrollbar_visible = self.options.scrollbar_visible;
+        let scrollbar_mode = self.options.scrollbar_mode;
+        self.scrollbars.update(cx, |scrollbars, _| {
+            scrollbars.header_band_height = header_band_height;
+            scrollbars.scrollbar_visible = scrollbar_visible;
+            scrollbars.scrollbar_mode = scrollbar_mode;
+            scrollbars.has_rows = rows_count > 0;
+        });
+
+        div()
+            .size_full()
+            .child(
+                div()
+                    .id(("table-content", self.content_generation))
+                    .size_full()
+                    .child(
+                        self.content
+                            .clone()
+                            .cached(StyleRefinement::default().size_full()),
+                    ),
+            )
             .on_prepaint({
                 let state = cx.entity();
                 move |bounds, _, cx| state.update(cx, |state, _| state.bounds = bounds)
             })
             .when(!window.is_inspector_picking(cx), |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .size_full()
-                        .when(self.options.scrollbar_visible.bottom, |this| {
-                            this.child(self.render_horizontal_scrollbar(window, cx))
-                        })
-                        .when(
-                            self.options.scrollbar_visible.right && rows_count > 0,
-                            |this| this.children(self.render_vertical_scrollbar(window, cx)),
-                        ),
-                )
+                this.child(self.scrollbars.clone())
             })
     }
 }

@@ -29,6 +29,7 @@ pub(super) fn init(cx: &mut App) {
     ]);
 }
 
+#[derive(PartialEq)]
 pub(super) struct TableOptions {
     pub(super) scroll_bounce: Option<bool>,
     pub(super) scrollbar_visible: Edges<bool>,
@@ -221,7 +222,7 @@ where
         let focus_ring_enabled = self.focus_ring_enabled;
         let focus_handle = self.state.focus_handle(cx);
         let (role, rows_count, columns_count) = self.state.update(cx, |state, cx| {
-            state.options = self.options;
+            state.sync_options(self.options);
             // A table that selects rows or cells is a grid.
             let role = if state.row_selectable || state.cell_selectable {
                 gpui::Role::Grid

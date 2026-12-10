@@ -55,6 +55,7 @@ mod history;
 #[cfg(feature = "full")]
 mod hover_card;
 mod index_path;
+mod inline_row;
 pub mod input;
 mod layout_direction;
 mod lazy_style;
@@ -177,6 +178,7 @@ pub use history::History;
 #[cfg(feature = "full")]
 pub use hover_card::{HoverCard, HoverCardState};
 pub use index_path::IndexPath;
+pub use inline_row::{InlineRow, InlineRowBadge, InlineRowText, inline_row};
 pub use input::{Editor, Input, InputBase, InputStyles, Textarea};
 pub use layout_direction::{LayoutDirection, LogicalStyledExt};
 #[cfg(feature = "full")]

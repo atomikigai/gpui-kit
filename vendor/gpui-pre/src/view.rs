@@ -315,6 +315,9 @@ impl<V: View> ViewElement<V> {
 struct ViewElementState {
     prepaint_range: Range<PrepaintStateIndex>,
     paint_range: Range<PaintIndex>,
+    source_frame: u64,
+    base_prepaint_start: PrepaintStateIndex,
+    base_paint_start: PaintIndex,
     cache_key: ViewElementCacheKey,
     /// The entities the view accessed while it was last drawn, in any phase,
     /// restored when its prepaint is reused so the window stays subscribed.
@@ -555,7 +558,18 @@ fn prepaint_view(
                     cx.entities
                         .extend_accessed(element_state.accessed_entities.iter().copied());
                     let prepaint_end = window.prepaint_index();
-                    element_state.prepaint_range = prepaint_start..prepaint_end;
+                    element_state.prepaint_range = prepaint_start.clone()..prepaint_end;
+                    window.next_frame.reused_views.insert(
+                        entity_id,
+                        crate::window::ReusedViewRange {
+                            source_frame: element_state.source_frame,
+                            prepaint_base: element_state.base_prepaint_start.clone(),
+                            prepaint_current: prepaint_start,
+                            paint_base: PaintIndex::default(),
+                            paint_current: PaintIndex::default(),
+                            paint_valid: false,
+                        },
+                    );
 
                     return (None, element_state);
                 }
@@ -576,8 +590,11 @@ fn prepaint_view(
                     Some(element),
                     ViewElementState {
                         accessed_entities,
-                        prepaint_range: prepaint_start..prepaint_end,
+                        prepaint_range: prepaint_start.clone()..prepaint_end,
                         paint_range: PaintIndex::default()..PaintIndex::default(),
+                        source_frame: window.frame_number,
+                        base_prepaint_start: prepaint_start,
+                        base_paint_start: PaintIndex::default(),
                         cache_key: ViewElementCacheKey {
                             bounds,
                             content_mask,
@@ -629,21 +646,40 @@ fn paint_view(
                     // isn't known until prepaint finishes. The key records what was
                     // actually painted, and output replayed under a different opacity is
                     // redrawn on the next frame.
+                    let prev_paint_len = element_state
+                        .paint_range
+                        .end
+                        .scene_index
+                        .saturating_sub(element_state.paint_range.start.scene_index);
+                    let mut replayed_paint = false;
                     if let Some(element) = element {
                         let refreshing = mem::replace(&mut window.refreshing, true);
                         let ((), accessed_entities) =
                             cx.detect_accessed_entities(|cx| element.paint(window, cx));
                         element_state.accessed_entities.extend(accessed_entities);
                         window.refreshing = refreshing;
+                        element_state.base_paint_start = paint_start.clone();
                         element_state.cache_key.opacity = opacity;
                     } else {
                         window.reuse_paint(element_state.paint_range.clone());
+                        replayed_paint = true;
                         if element_state.cache_key.opacity.to_bits() != opacity.to_bits() {
                             window.request_animation_frame();
                         }
                     }
 
                     let paint_end = window.paint_index();
+                    if replayed_paint
+                        && paint_end
+                            .scene_index
+                            .saturating_sub(paint_start.scene_index)
+                            == prev_paint_len
+                        && let Some(reused) = window.next_frame.reused_views.get_mut(&entity_id)
+                    {
+                        reused.paint_base = element_state.base_paint_start.clone();
+                        reused.paint_current = paint_start.clone();
+                        reused.paint_valid = true;
+                    }
                     element_state.paint_range = paint_start..paint_end;
 
                     ((), element_state)
