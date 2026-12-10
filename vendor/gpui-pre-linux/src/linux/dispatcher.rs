@@ -5,7 +5,15 @@ use calloop::{
 };
 use gpui_util::ResultExt;
 
-use std::{mem::MaybeUninit, thread, time::Duration};
+use std::{
+    mem::MaybeUninit,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 use gpui::{
     PlatformDispatcher, Priority, PriorityQueueReceiver, PriorityQueueSender, RunnableVariant,
@@ -177,16 +185,25 @@ impl PlatformDispatcher for LinuxDispatcher {
 pub struct PriorityQueueCalloopSender<T> {
     sender: PriorityQueueSender<T>,
     ping: calloop::ping::Ping,
+    notified: Arc<AtomicBool>,
 }
 
 impl<T> PriorityQueueCalloopSender<T> {
-    fn new(tx: PriorityQueueSender<T>, ping: calloop::ping::Ping) -> Self {
-        Self { sender: tx, ping }
+    fn new(
+        tx: PriorityQueueSender<T>,
+        ping: calloop::ping::Ping,
+        notified: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            sender: tx,
+            ping,
+            notified,
+        }
     }
 
     fn send(&self, priority: Priority, item: T) -> Result<(), gpui::queue::SendError<T>> {
         let res = self.sender.send(priority, item);
-        if res.is_ok() {
+        if res.is_ok() && !self.notified.swap(true, Ordering::SeqCst) {
             self.ping.ping();
         }
         res
@@ -195,6 +212,7 @@ impl<T> PriorityQueueCalloopSender<T> {
 
 impl<T> Drop for PriorityQueueCalloopSender<T> {
     fn drop(&mut self) {
+        self.notified.store(true, Ordering::SeqCst);
         self.ping.ping();
     }
 }
@@ -202,21 +220,22 @@ impl<T> Drop for PriorityQueueCalloopSender<T> {
 pub struct PriorityQueueCalloopReceiver<T> {
     receiver: PriorityQueueReceiver<T>,
     source: calloop::ping::PingSource,
-    ping: calloop::ping::Ping,
+    notified: Arc<AtomicBool>,
 }
 
 impl<T> PriorityQueueCalloopReceiver<T> {
     pub fn new() -> (PriorityQueueCalloopSender<T>, Self) {
         let (ping, source) = calloop::ping::make_ping().expect("Failed to create a Ping.");
+        let notified = Arc::new(AtomicBool::new(false));
 
         let (tx, rx) = PriorityQueueReceiver::new();
 
         (
-            PriorityQueueCalloopSender::new(tx, ping.clone()),
+            PriorityQueueCalloopSender::new(tx, ping, Arc::clone(&notified)),
             Self {
                 receiver: rx,
                 source,
-                ping,
+                notified,
             },
         )
     }
@@ -254,20 +273,21 @@ impl<T> calloop::EventSource for PriorityQueueCalloopReceiver<T> {
     where
         F: FnMut(Self::Event, &mut Self::Metadata) -> Self::Ret,
     {
-        let mut clear_readiness = false;
         let mut disconnected = false;
 
         let action = self
             .source
             .process_events(readiness, token, |(), &mut ()| {
-                let mut is_empty = true;
+                // Clear before draining with SeqCst so any concurrent `send()` either
+                // happens before `try_iter` (and is drained here) or observes `false`
+                // and re-arms the eventfd.
+                self.notified.store(false, Ordering::SeqCst);
 
                 let receiver = self.receiver.clone();
                 for runnable in receiver.try_iter() {
                     match runnable {
                         Ok(r) => {
                             callback(Event::Msg(r), &mut ());
-                            is_empty = false;
                         }
                         Err(_) => {
                             disconnected = true;
@@ -278,21 +298,13 @@ impl<T> calloop::EventSource for PriorityQueueCalloopReceiver<T> {
                 if disconnected {
                     callback(Event::Closed, &mut ());
                 }
-
-                if is_empty {
-                    clear_readiness = true;
-                }
             })
             .map_err(ChannelError)?;
 
         if disconnected {
             Ok(PostAction::Remove)
-        } else if clear_readiness {
-            Ok(action)
         } else {
-            // Re-notify the ping source so we can try again.
-            self.ping.ping();
-            Ok(PostAction::Continue)
+            Ok(action)
         }
     }
 

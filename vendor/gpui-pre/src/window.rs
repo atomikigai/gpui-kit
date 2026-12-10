@@ -1357,11 +1357,16 @@ impl Frame {
     }
 
     pub(crate) fn finish(&mut self, prev_frame: &mut Self) {
-        for element_state_key in &self.accessed_element_states {
-            if let Some((element_state_key, element_state)) =
-                prev_frame.element_states.remove_entry(element_state_key)
-            {
-                self.element_states.insert(element_state_key, element_state);
+        if !prev_frame.element_states.is_empty() {
+            for element_state_key in &self.accessed_element_states {
+                if let Some((element_state_key, element_state)) =
+                    prev_frame.element_states.remove_entry(element_state_key)
+                {
+                    self.element_states.insert(element_state_key, element_state);
+                    if prev_frame.element_states.is_empty() {
+                        break;
+                    }
+                }
             }
         }
 
@@ -4966,12 +4971,14 @@ impl Window {
             ),
         );
         let prev_clip = self.next_frame.scene.scroll_clip_mask;
-        self.next_frame.scene.scroll_clip_mask = Some(viewport_clip.scale(self.scale_factor));
+        self.next_frame
+            .scene
+            .set_scroll_clip(Some(viewport_clip.scale(self.scale_factor)));
         self.content_mask_stack
             .push(ContentMask { bounds: expanded });
         let result = f(self);
         self.content_mask_stack.pop();
-        self.next_frame.scene.scroll_clip_mask = prev_clip;
+        self.next_frame.scene.set_scroll_clip(prev_clip);
         result
     }
 

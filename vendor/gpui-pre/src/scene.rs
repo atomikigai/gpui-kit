@@ -339,18 +339,29 @@ impl Scene {
                             prev_scene.animations.get(sprite.animation.0 as usize)
                     {
                         self.insert_animated_sprite(*sprite, *animation);
-                    } else if !self.try_insert_primitive(primitive.clone()) {
-                        // Preserve offscreen primitives recorded under
-                        // `with_unclipped_scroll_paint` so future scroll
-                        // translation and cached-view index rebasing stay 1-to-1.
+                    } else if !self.try_insert_primitive(primitive.clone())
+                        && self.scroll_clip_mask.is_none()
+                    {
+                        // Preserve offscreen primitives recorded outside a scroll clip so
+                        // future cached-view index rebasing stays 1-to-1.
+                        // (When `scroll_clip_mask` is set, `try_insert_primitive` already
+                        // recorded the unclipped primitive in `paint_operations`.)
                         self.paint_operations
                             .push(PaintOperation::Primitive(primitive.clone()));
                     }
                 }
                 PaintOperation::StartLayer => self.push_layer(),
                 PaintOperation::EndLayer => self.pop_layer(),
+                PaintOperation::ScrollClip(clip) => self.set_scroll_clip(*clip),
             }
         }
+    }
+
+    /// Sets the clip enforced on unclipped scroll rows and records it, so replaying
+    /// the range (e.g. a cached view) restores it instead of painting the rows unclipped.
+    pub(crate) fn set_scroll_clip(&mut self, clip: Option<Bounds<ScaledPixels>>) {
+        self.scroll_clip_mask = clip;
+        self.paint_operations.push(PaintOperation::ScrollClip(clip));
     }
 
     /// Returns whether every paint operation in `range` can be translated cleanly by a
@@ -459,6 +470,11 @@ impl Scene {
                 }
                 PaintOperation::StartLayer => self.push_layer(),
                 PaintOperation::EndLayer => self.pop_layer(),
+                // The range is clipped to the new viewport while replaying; the markers
+                // are recorded against it so later replays clip the same way.
+                PaintOperation::ScrollClip(clip) => self
+                    .paint_operations
+                    .push(PaintOperation::ScrollClip(clip.map(|_| new_viewport))),
             }
         }
         self.scroll_clip_mask = prev_clip;
@@ -834,6 +850,8 @@ pub(crate) enum PaintOperation {
     Primitive(Primitive),
     StartLayer,
     EndLayer,
+    /// Sets `Scene::scroll_clip_mask`, so a replay clips unclipped scroll rows again.
+    ScrollClip(Option<Bounds<ScaledPixels>>),
 }
 
 #[derive(Clone)]

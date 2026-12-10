@@ -119,6 +119,37 @@ impl Interactivity {
         }
     }
 
+    #[inline]
+    fn handlers(&self) -> Option<&InteractivityHandlers> {
+        self.handlers.as_deref()
+    }
+
+    #[inline]
+    fn handlers_mut(&mut self) -> &mut InteractivityHandlers {
+        self.handlers.get_or_insert_with(ArenaOrHeap::new_default)
+    }
+
+    #[inline]
+    fn aria(&self) -> Option<&AriaProperties> {
+        self.aria.as_deref()
+    }
+
+    #[inline]
+    fn aria_mut(&mut self) -> &mut AriaProperties {
+        self.aria.get_or_insert_with(ArenaOrHeap::new_default)
+    }
+
+    #[inline]
+    fn needs_element_state(&self) -> bool {
+        self.focusable
+            || (self.tracked_scroll_handle.is_none()
+                && (self.base_style.overflow.x == Some(Overflow::Scroll)
+                    || self.base_style.overflow.y == Some(Overflow::Scroll)))
+            || self
+                .handlers()
+                .is_some_and(InteractivityHandlers::needs_element_state)
+    }
+
     /// Bind the given callback to the mouse down event for the given mouse button, during the bubble phase.
     /// The imperative API equivalent of [`InteractiveElement::on_mouse_down`].
     ///
@@ -128,15 +159,16 @@ impl Interactivity {
         button: MouseButton,
         listener: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_down_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_down_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && event.button == button
                     && hitbox.is_hovered(window)
                 {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse down event for any button, during the capture phase.
@@ -147,12 +179,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_down_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_down_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse down event for any button, during the bubble phase.
@@ -163,12 +196,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_down_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_down_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse pressure event, during the bubble phase
@@ -179,12 +213,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_pressure_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_pressure_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse pressure event, during the capture phase
@@ -195,12 +230,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_pressure_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_pressure_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse up event for the given button, during the bubble phase.
@@ -212,15 +248,16 @@ impl Interactivity {
         button: MouseButton,
         listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_up_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_up_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && event.button == button
                     && hitbox.is_hovered(window)
                 {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse up event for any button, during the capture phase.
@@ -231,12 +268,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_up_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_up_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse up event for any button, during the bubble phase.
@@ -247,12 +285,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_up_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_up_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse down event, on any button, during the capture phase,
@@ -264,15 +303,16 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_down_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_down_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture
                     && !window.has_active_prompt()
                     && !hitbox.contains(&window.mouse_position())
                 {
                     (listener)(event, window, cx)
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse up event, for the given button, during the capture phase,
@@ -285,15 +325,16 @@ impl Interactivity {
         button: MouseButton,
         listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_up_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_up_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture
                     && event.button == button
                     && !hitbox.is_hovered(window)
                 {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse move event, during the bubble phase.
@@ -304,12 +345,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_move_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_move_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse exit event, during the bubble phase.
@@ -320,12 +362,13 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&MouseExitEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.mouse_exit_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_exit_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to [`FileDropEvent::Exited`] when a platform file drag
@@ -339,15 +382,16 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&FileDropEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.file_drop_exit_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().file_drop_exit_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble
                     && matches!(event, FileDropEvent::Exited)
                     && hitbox.id.is_hovered_ignoring_last_input(window)
                 {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to the mouse drag event of the given type. Note that this
@@ -363,8 +407,8 @@ impl Interactivity {
     ) where
         T: 'static,
     {
-        self.mouse_move_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().mouse_move_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture
                     && let Some(drag) = &cx.active_drag
                     && drag.value.as_ref().type_id() == TypeId::of::<T>()
@@ -380,7 +424,8 @@ impl Interactivity {
                         cx,
                     );
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to scroll events during the bubble phase.
@@ -388,12 +433,13 @@ impl Interactivity {
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     pub fn on_scroll(&mut self, listener: impl Fn(&ScrollEvent, &mut Window, &mut App) + 'static) {
-        self.scroll_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().scroll_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// The former name of [`Interactivity::on_scroll`].
@@ -409,12 +455,13 @@ impl Interactivity {
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     pub fn on_pinch(&mut self, listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static) {
-        self.pinch_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().pinch_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx);
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to back-navigation gestures that start over this element.
@@ -425,14 +472,15 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&BackGestureEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.back_gesture_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+        self.handlers_mut().back_gesture_listeners.push(Box::new(
+            move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx);
                     window.prevent_default();
                     cx.stop_propagation();
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to pinch gesture events during the capture phase.
@@ -442,14 +490,15 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.pinch_listeners
-            .push(Box::new(move |event, phase, _hitbox, window, cx| {
+        self.handlers_mut().pinch_listeners.push(Box::new(
+            move |event, phase, _hitbox, window, cx| {
                 if phase == DispatchPhase::Capture {
                     (listener)(event, window, cx);
                 } else {
                     cx.propagate();
                 }
-            }));
+            },
+        ));
     }
 
     /// Bind the given callback to an action dispatch during the capture phase.
@@ -460,7 +509,7 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&A, &mut Window, &mut App) + 'static,
     ) {
-        self.action_listeners.push((
+        self.handlers_mut().action_listeners.push((
             TypeId::of::<A>(),
             Box::new(move |action, phase, window, cx| {
                 let action = action.downcast_ref().unwrap();
@@ -480,7 +529,7 @@ impl Interactivity {
     #[track_caller]
     #[inline(always)]
     pub fn on_action<A: Action>(&mut self, listener: impl Fn(&A, &mut Window, &mut App) + 'static) {
-        self.action_listeners.push((
+        self.handlers_mut().action_listeners.push((
             TypeId::of::<A>(),
             Box::new(move |action, phase, window, cx| {
                 let action = action.downcast_ref().unwrap();
@@ -503,7 +552,7 @@ impl Interactivity {
         listener: impl Fn(&dyn Action, &mut Window, &mut App) + 'static,
     ) {
         let action = action.boxed_clone();
-        self.action_listeners.push((
+        self.handlers_mut().action_listeners.push((
             (*action).type_id(),
             Box::new(move |_, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
@@ -521,7 +570,8 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.key_down_listeners
+        self.handlers_mut()
+            .key_down_listeners
             .push(Box::new(move |event, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
                     (listener)(event, window, cx)
@@ -537,7 +587,8 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.key_down_listeners
+        self.handlers_mut()
+            .key_down_listeners
             .push(Box::new(move |event, phase, window, cx| {
                 if phase == DispatchPhase::Capture {
                     listener(event, window, cx)
@@ -550,7 +601,8 @@ impl Interactivity {
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     pub fn on_key_up(&mut self, listener: impl Fn(&KeyUpEvent, &mut Window, &mut App) + 'static) {
-        self.key_up_listeners
+        self.handlers_mut()
+            .key_up_listeners
             .push(Box::new(move |event, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
                     listener(event, window, cx)
@@ -566,7 +618,8 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&KeyUpEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.key_up_listeners
+        self.handlers_mut()
+            .key_up_listeners
             .push(Box::new(move |event, phase, window, cx| {
                 if phase == DispatchPhase::Capture {
                     listener(event, window, cx)
@@ -582,7 +635,9 @@ impl Interactivity {
         &mut self,
         listener: impl Fn(&ModifiersChangedEvent, &mut Window, &mut App) + 'static,
     ) {
-        self.modifiers_changed_listeners.push(Box::new(listener));
+        self.handlers_mut()
+            .modifiers_changed_listeners
+            .push(Box::new(listener));
     }
 
     /// Bind the given callback to drop events of the given type, whether or not the drag started on this element.
@@ -590,7 +645,7 @@ impl Interactivity {
     ///
     /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
     pub fn on_drop<T: 'static>(&mut self, listener: impl Fn(&T, &mut Window, &mut App) + 'static) {
-        self.drop_listeners.push((
+        self.handlers_mut().drop_listeners.push((
             TypeId::of::<T>(),
             Box::new(move |dragged_value, window, cx| {
                 listener(dragged_value.downcast_ref().unwrap(), window, cx);
@@ -604,7 +659,7 @@ impl Interactivity {
         &mut self,
         predicate: impl Fn(&dyn Any, &mut Window, &mut App) -> bool + 'static,
     ) {
-        self.can_drop_predicate = Some(Box::new(predicate));
+        self.handlers_mut().can_drop_predicate = Some(Box::new(predicate));
     }
 
     /// Bind the given callback to click events of this element.
@@ -616,7 +671,7 @@ impl Interactivity {
     where
         Self: Sized,
     {
-        self.click_listeners.push(Rc::new(listener));
+        self.handlers_mut().click_listeners.push(Rc::new(listener));
     }
 
     /// Bind the given callback to non-primary click events of this element.
@@ -627,7 +682,9 @@ impl Interactivity {
     where
         Self: Sized,
     {
-        self.aux_click_listeners.push(Rc::new(listener));
+        self.handlers_mut()
+            .aux_click_listeners
+            .push(Rc::new(listener));
     }
 
     /// On drag initiation, this callback will be used to create a new view to render the dragged value for a
@@ -645,11 +702,12 @@ impl Interactivity {
         T: 'static,
         W: 'static + Render,
     {
+        let handlers = self.handlers_mut();
         debug_assert!(
-            self.drag_listener.is_none(),
+            handlers.drag_listener.is_none(),
             "calling on_drag more than once on the same element is not supported"
         );
-        self.drag_listener = Some(DragListener {
+        handlers.drag_listener = Some(DragListener {
             value: Arc::new(value),
             render: Box::new(move |value, offset, window, cx| {
                 constructor(value.downcast_ref().unwrap(), offset, window, cx).into()
@@ -669,7 +727,11 @@ impl Interactivity {
         Self: Sized,
         T: 'static,
     {
-        let Some(drag_listener) = self.drag_listener.as_mut() else {
+        let Some(drag_listener) = self
+            .handlers
+            .as_deref_mut()
+            .and_then(|handlers| handlers.drag_listener.as_mut())
+        else {
             debug_assert!(false, "external_drag_payload must be called after on_drag");
             return;
         };
@@ -700,11 +762,12 @@ impl Interactivity {
     where
         Self: Sized,
     {
+        let handlers = self.handlers_mut();
         debug_assert!(
-            self.hover_listener.is_none(),
+            handlers.hover_listener.is_none(),
             "calling on_hover more than once on the same element is not supported"
         );
-        self.hover_listener = Some(Box::new(listener));
+        handlers.hover_listener = Some(Box::new(listener));
     }
 
     /// Sets how [`Self::on_hover`] responds to key presses while the mouse is stationary.
@@ -723,11 +786,12 @@ impl Interactivity {
     where
         Self: Sized,
     {
+        let handlers = self.handlers_mut();
         debug_assert!(
-            self.tooltip_builder.is_none(),
+            handlers.tooltip_builder.is_none(),
             "calling tooltip more than once on the same element is not supported"
         );
-        self.tooltip_builder = Some(TooltipBuilder {
+        handlers.tooltip_builder = Some(TooltipBuilder {
             build: Rc::new(build_tooltip),
             hoverable: false,
         });
@@ -742,11 +806,12 @@ impl Interactivity {
     ) where
         Self: Sized,
     {
+        let handlers = self.handlers_mut();
         debug_assert!(
-            self.tooltip_builder.is_none(),
+            handlers.tooltip_builder.is_none(),
             "calling tooltip more than once on the same element is not supported"
         );
-        self.tooltip_builder = Some(TooltipBuilder {
+        handlers.tooltip_builder = Some(TooltipBuilder {
             build: Rc::new(build_tooltip),
             hoverable: true,
         });
@@ -757,7 +822,7 @@ impl Interactivity {
     /// Touch long presses show the tooltip immediately once the gesture is recognized.
     /// The imperative API equivalent to [`StatefulInteractiveElement::tooltip_show_delay`].
     pub fn tooltip_show_delay(&mut self, delay: Duration) {
-        self.tooltip_show_delay = Some(delay);
+        self.handlers_mut().tooltip_show_delay = Some(delay);
     }
 
     /// Block the mouse from all interactions with elements behind this element's hitbox. Typically
@@ -781,10 +846,6 @@ impl Interactivity {
     pub fn block_mouse_except_scroll(&mut self) {
         self.hitbox_behavior = HitboxBehavior::BlockMouseExceptScroll;
     }
-
-    fn has_pinch_listeners(&self) -> bool {
-        !self.pinch_listeners.is_empty()
-    }
 }
 
 /// A trait for elements that want to use the standard GPUI event handlers that don't
@@ -795,7 +856,7 @@ pub trait InteractiveElement: Sized {
 
     /// Assign this element to a group of elements that can be styled together
     fn group(mut self, group: impl Into<SharedString>) -> Self {
-        self.interactivity().group = Some(group.into());
+        self.interactivity().handlers_mut().group = Some(group.into());
         self
     }
 
@@ -811,7 +872,7 @@ pub trait InteractiveElement: Sized {
     /// apply its focused styles.
     fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
         self.interactivity().focusable = true;
-        self.interactivity().tracked_focus_handle = Some(focus_handle.clone());
+        self.interactivity().handlers_mut().tracked_focus_handle = Some(focus_handle.clone());
         self
     }
 
@@ -857,18 +918,16 @@ pub trait InteractiveElement: Sized {
         E: std::fmt::Display,
     {
         if let Some(key_context) = key_context.try_into().log_err() {
-            self.interactivity().key_context = Some(key_context);
+            self.interactivity().handlers_mut().key_context = Some(key_context);
         }
         self
     }
 
     /// Apply the given style to this element when the mouse hovers over it
     fn hover(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
-        debug_assert!(
-            self.interactivity().hover_style.is_none(),
-            "hover style already set"
-        );
-        self.interactivity().hover_style = Some(Box::new(f(StyleRefinement::default())));
+        let handlers = self.interactivity().handlers_mut();
+        debug_assert!(handlers.hover_style.is_none(), "hover style already set");
+        handlers.hover_style = Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -878,7 +937,7 @@ pub trait InteractiveElement: Sized {
         group_name: impl Into<SharedString>,
         f: impl FnOnce(StyleRefinement) -> StyleRefinement,
     ) -> Self {
-        self.interactivity().group_hover_style = Some(GroupStyle {
+        self.interactivity().handlers_mut().group_hover_style = Some(GroupStyle {
             group: group_name.into(),
             style: Box::new(f(StyleRefinement::default())),
         });
@@ -1239,7 +1298,7 @@ pub trait InteractiveElement: Sized {
         mut self,
         f: impl 'static + Fn(StyleRefinement, &S, &mut Window, &mut App) -> StyleRefinement,
     ) -> Self {
-        self.interactivity().drag_over_styles.push((
+        self.interactivity().handlers_mut().drag_over_styles.push((
             TypeId::of::<S>(),
             Box::new(move |currently_dragged: &dyn Any, window, cx| {
                 f(
@@ -1259,13 +1318,16 @@ pub trait InteractiveElement: Sized {
         group_name: impl Into<SharedString>,
         f: impl FnOnce(StyleRefinement) -> StyleRefinement,
     ) -> Self {
-        self.interactivity().group_drag_over_styles.push((
-            TypeId::of::<S>(),
-            GroupStyle {
-                group: group_name.into(),
-                style: Box::new(f(StyleRefinement::default())),
-            },
-        ));
+        self.interactivity()
+            .handlers_mut()
+            .group_drag_over_styles
+            .push((
+                TypeId::of::<S>(),
+                GroupStyle {
+                    group: group_name.into(),
+                    style: Box::new(f(StyleRefinement::default())),
+                },
+            ));
         self
     }
 
@@ -1321,7 +1383,8 @@ pub trait InteractiveElement: Sized {
     where
         Self: Sized,
     {
-        self.interactivity().focus_style = Some(Box::new(f(StyleRefinement::default())));
+        self.interactivity().handlers_mut().focus_style =
+            Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -1331,7 +1394,8 @@ pub trait InteractiveElement: Sized {
     where
         Self: Sized,
     {
-        self.interactivity().in_focus_style = Some(Box::new(f(StyleRefinement::default())));
+        self.interactivity().handlers_mut().in_focus_style =
+            Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -1343,7 +1407,8 @@ pub trait InteractiveElement: Sized {
     where
         Self: Sized,
     {
-        self.interactivity().focus_visible_style = Some(Box::new(f(StyleRefinement::default())));
+        self.interactivity().handlers_mut().focus_visible_style =
+            Some(Box::new(f(StyleRefinement::default())));
         self
     }
 }
@@ -1371,13 +1436,13 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// UIA `AutomationId` on Windows, `AXIdentifier` on macOS, and AT-SPI
     /// `AccessibleId` on Linux stacks whose deployed adapter exposes it.
     fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.author_id = Some(id.into());
+        self.interactivity().aria_mut().author_id = Some(id.into());
         self
     }
 
     /// Set the accessible label for this element.
     fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.label = Some(label.into());
+        self.interactivity().aria_mut().label = Some(label.into());
         self
     }
 
@@ -1386,7 +1451,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// that assistive technology announces after the name, role, and value -
     /// for example a settings subtitle or a hint.
     fn aria_description(mut self, description: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.description = Some(description.into());
+        self.interactivity().aria_mut().description = Some(description.into());
         self
     }
 
@@ -1396,7 +1461,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// Note that this does not create a keymap. It simply instructs assistive
     /// technology what the keymap is.
     fn aria_keyshortcuts(mut self, keyshortcuts: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.keyshortcuts = Some(keyshortcuts.into());
+        self.interactivity().aria_mut().keyshortcuts = Some(keyshortcuts.into());
         self
     }
 
@@ -1433,112 +1498,112 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         mut self,
         f: impl FnOnce(&mut crate::A11ySubtreeBuilder) + 'static,
     ) -> Self {
-        self.interactivity().a11y_synthetic_children = Some(Box::new(f));
+        self.interactivity().handlers_mut().a11y_synthetic_children = Some(Box::new(f));
         self
     }
 
     /// Set the selected state for this element.
     fn aria_selected(mut self, selected: bool) -> Self {
-        self.interactivity().aria.selected = Some(selected);
+        self.interactivity().aria_mut().selected = Some(selected);
         self
     }
 
     /// Set the expanded state for this element.
     fn aria_expanded(mut self, expanded: bool) -> Self {
-        self.interactivity().aria.expanded = Some(expanded);
+        self.interactivity().aria_mut().expanded = Some(expanded);
         self
     }
 
     /// Set the toggled state for this element.
     fn aria_toggled(mut self, toggled: accesskit::Toggled) -> Self {
-        self.interactivity().aria.toggled = Some(toggled);
+        self.interactivity().aria_mut().toggled = Some(toggled);
         self
     }
 
     /// Set the numeric value for this element.
     fn aria_numeric_value(mut self, value: f64) -> Self {
-        self.interactivity().aria.numeric_value = Some(value);
+        self.interactivity().aria_mut().numeric_value = Some(value);
         self
     }
 
     /// Set the step by which assistive technology should expect the numeric
     /// value of this element to change (e.g. when incrementing a spin button).
     fn aria_numeric_value_step(mut self, step: f64) -> Self {
-        self.interactivity().aria.numeric_value_step = Some(step);
+        self.interactivity().aria_mut().numeric_value_step = Some(step);
         self
     }
 
     /// Set the string value of this element, e.g. the text content of a simple
     /// text input.
     fn aria_value(mut self, value: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.value = Some(value.into());
+        self.interactivity().aria_mut().value = Some(value.into());
         self
     }
 
     /// Set the placeholder text reported to assistive technology for this
     /// element, shown when a text input is empty.
     fn aria_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.placeholder = Some(placeholder.into());
+        self.interactivity().aria_mut().placeholder = Some(placeholder.into());
         self
     }
 
     /// Set the minimum numeric value for this element.
     fn aria_min_numeric_value(mut self, value: f64) -> Self {
-        self.interactivity().aria.min_numeric_value = Some(value);
+        self.interactivity().aria_mut().min_numeric_value = Some(value);
         self
     }
 
     /// Set the maximum numeric value for this element.
     fn aria_max_numeric_value(mut self, value: f64) -> Self {
-        self.interactivity().aria.max_numeric_value = Some(value);
+        self.interactivity().aria_mut().max_numeric_value = Some(value);
         self
     }
 
     /// Set the orientation of this element.
     fn aria_orientation(mut self, orientation: accesskit::Orientation) -> Self {
-        self.interactivity().aria.orientation = Some(orientation);
+        self.interactivity().aria_mut().orientation = Some(orientation);
         self
     }
 
     /// Set the heading level of this element.
     fn aria_level(mut self, level: usize) -> Self {
-        self.interactivity().aria.level = Some(level);
+        self.interactivity().aria_mut().level = Some(level);
         self
     }
 
     /// Set the position in set of this element.
     fn aria_position_in_set(mut self, position: usize) -> Self {
-        self.interactivity().aria.position_in_set = Some(position);
+        self.interactivity().aria_mut().position_in_set = Some(position);
         self
     }
 
     /// Set the size of set for this element.
     fn aria_size_of_set(mut self, size: usize) -> Self {
-        self.interactivity().aria.size_of_set = Some(size);
+        self.interactivity().aria_mut().size_of_set = Some(size);
         self
     }
 
     /// Set the row index for this element.
     fn aria_row_index(mut self, index: usize) -> Self {
-        self.interactivity().aria.row_index = Some(index);
+        self.interactivity().aria_mut().row_index = Some(index);
         self
     }
 
     /// Set the column index for this element.
     fn aria_column_index(mut self, index: usize) -> Self {
-        self.interactivity().aria.column_index = Some(index);
+        self.interactivity().aria_mut().column_index = Some(index);
         self
     }
 
     /// Set the row count for this element.
     fn aria_row_count(mut self, count: usize) -> Self {
-        self.interactivity().aria.row_count = Some(count);
+        self.interactivity().aria_mut().row_count = Some(count);
         self
     }
 
     /// Set the column count for this element.
     fn aria_column_count(mut self, count: usize) -> Self {
-        self.interactivity().aria.column_count = Some(count);
+        self.interactivity().aria_mut().column_count = Some(count);
         self
     }
 
@@ -1554,6 +1619,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         + 'static,
     ) -> Self {
         self.interactivity()
+            .handlers_mut()
             .a11y_action_listeners
             .push((action, Box::new(listener)));
         self
@@ -1600,7 +1666,11 @@ pub trait StatefulInteractiveElement: InteractiveElement {
 
     /// Track the scroll state of this element with the given handle.
     fn anchor_scroll(mut self, scroll_anchor: Option<ScrollAnchor>) -> Self {
-        self.interactivity().scroll_anchor = scroll_anchor;
+        if let Some(scroll_anchor) = scroll_anchor {
+            self.interactivity().handlers_mut().scroll_anchor = Some(scroll_anchor);
+        } else if let Some(handlers) = self.interactivity().handlers.as_deref_mut() {
+            handlers.scroll_anchor = None;
+        }
         self
     }
 
@@ -1609,7 +1679,8 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     where
         Self: Sized,
     {
-        self.interactivity().active_style = Some(Box::new(f(StyleRefinement::default())));
+        self.interactivity().handlers_mut().active_style =
+            Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -1622,7 +1693,7 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     where
         Self: Sized,
     {
-        self.interactivity().group_active_style = Some(GroupStyle {
+        self.interactivity().handlers_mut().group_active_style = Some(GroupStyle {
             group: group_name.into(),
             style: Box::new(f(StyleRefinement::default())),
         });
@@ -1843,7 +1914,7 @@ pub(crate) type ActionListener =
 #[track_caller]
 pub fn div() -> Div {
     #[allow(unused_mut)]
-    let mut interactivity = InteractivityBox::new();
+    let mut interactivity = ArenaOrHeap::<Interactivity>::new_default();
     #[cfg(any(feature = "inspector", debug_assertions))]
     {
         interactivity.source_location = Some(core::panic::Location::caller());
@@ -1857,21 +1928,21 @@ pub fn div() -> Div {
     }
 }
 
-/// Where a [`Div`]'s [`Interactivity`] lives. Divs built while a frame is drawn, which is
-/// nearly all of them, use the element arena so they don't each cost a heap allocation;
+/// Storage for out-of-line [`Div`] / [`Interactivity`] payloads. Allocations made while a frame is
+/// drawn — nearly all of them — use the element arena so they don't each cost a heap allocation;
 /// the arena outlives every element built during the frame.
-enum InteractivityBox {
-    Arena(crate::ArenaBox<Interactivity>),
-    Heap(Box<Interactivity>),
+pub(crate) enum ArenaOrHeap<T> {
+    Arena(crate::ArenaBox<T>),
+    Heap(Box<T>),
 }
 
-impl InteractivityBox {
-    /// Builds the `Interactivity` in place, since moving one in would copy over a kilobyte.
+impl<T: Default> ArenaOrHeap<T> {
+    /// Builds `T` in place in the element arena during a draw frame, or on the heap outside draw.
     #[inline]
-    fn new() -> Self {
+    fn new_default() -> Self {
         if crate::window::draw_in_progress() {
             Self::Arena(crate::window::with_element_arena(|arena| {
-                arena.alloc(Interactivity::default)
+                arena.alloc(T::default)
             }))
         } else {
             Self::Heap(Box::default())
@@ -1879,33 +1950,32 @@ impl InteractivityBox {
     }
 }
 
-impl std::ops::Deref for InteractivityBox {
-    type Target = Interactivity;
+impl<T> std::ops::Deref for ArenaOrHeap<T> {
+    type Target = T;
 
     #[inline]
-    fn deref(&self) -> &Interactivity {
+    fn deref(&self) -> &T {
         match self {
-            Self::Arena(interactivity) => interactivity,
-            Self::Heap(interactivity) => interactivity,
+            Self::Arena(value) => value,
+            Self::Heap(value) => value,
         }
     }
 }
 
-impl std::ops::DerefMut for InteractivityBox {
+impl<T> std::ops::DerefMut for ArenaOrHeap<T> {
     #[inline]
-    fn deref_mut(&mut self) -> &mut Interactivity {
+    fn deref_mut(&mut self) -> &mut T {
         match self {
-            Self::Arena(interactivity) => interactivity,
-            Self::Heap(interactivity) => interactivity,
+            Self::Arena(value) => value,
+            Self::Heap(value) => value,
         }
     }
 }
 
 /// A [`Div`] element, the all-in-one element for building complex UIs in GPUI
 pub struct Div {
-    // Kept out of line because builder methods move the `Div` by value on every call,
-    // and `Interactivity` is over a kilobyte.
-    interactivity: InteractivityBox,
+    // Kept out of line because builder methods move the `Div` by value on every call.
+    interactivity: ArenaOrHeap<Interactivity>,
     children: SmallVec<[StackSafe<AnyElement>; 2]>,
     prepaint_listener: Option<Box<dyn Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static>>,
     image_cache: Option<Box<dyn ImageCacheProvider>>,
@@ -2021,7 +2091,12 @@ impl Element for Div {
         _prepaint: &mut Self::PrepaintState,
         builder: &mut crate::A11ySubtreeBuilder,
     ) {
-        if let Some(f) = self.interactivity.a11y_synthetic_children.take() {
+        if let Some(f) = self
+            .interactivity
+            .handlers
+            .as_deref_mut()
+            .and_then(|handlers| handlers.a11y_synthetic_children.take())
+        {
             f(builder);
         }
     }
@@ -2086,7 +2161,11 @@ impl Element for Div {
 
         let mut child_min = point(Pixels::MAX, Pixels::MAX);
         let mut child_max = Point::default();
-        if let Some(handle) = self.interactivity.scroll_anchor.as_ref() {
+        if let Some(handle) = self
+            .interactivity
+            .handlers()
+            .and_then(|handlers| handlers.scroll_anchor.as_ref())
+        {
             *handle.last_origin.borrow_mut() = bounds.origin - window.element_offset();
         }
         let content_size = if request_layout.child_layout_ids.is_empty() {
@@ -2217,30 +2296,15 @@ pub(crate) struct AriaProperties {
     pub(crate) column_count: Option<usize>,
 }
 
-/// The interactivity struct. Powers all of the general-purpose
-/// interactivity in the `Div` element.
+/// Out-of-line interactivity handlers and conditional styles allocated on demand.
+/// Plain layout `Div`s never allocate this payload.
 #[derive(Default)]
-pub struct Interactivity {
-    /// The element ID of the element. In id is required to support a stateful subset of the interactivity such as on_click.
-    pub element_id: Option<ElementId>,
-    /// Whether the element was clicked. This will only be present after layout.
-    pub active: Option<bool>,
-    /// Whether the element was hovered. This will only be present after paint if an hitbox
-    /// was created for the interactive element.
-    pub hovered: Option<bool>,
-    pub(crate) tooltip_id: Option<TooltipId>,
-    pub(crate) content_size: Size<Pixels>,
+pub(crate) struct InteractivityHandlers {
     pub(crate) key_context: Option<KeyContext>,
-    pub(crate) focusable: bool,
     pub(crate) tracked_focus_handle: Option<FocusHandle>,
-    pub(crate) tracked_scroll_handle: Option<ScrollHandle>,
     pub(crate) scroll_anchor: Option<ScrollAnchor>,
-    pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
     pub(crate) group: Option<SharedString>,
-    /// The base style of the element, before any modifications are applied
-    /// by focus, active, etc.
-    pub base_style: Box<StyleRefinement>,
     pub(crate) focus_style: Option<Box<StyleRefinement>>,
     pub(crate) in_focus_style: Option<Box<StyleRefinement>>,
     pub(crate) focus_visible_style: Option<Box<StyleRefinement>>,
@@ -2272,21 +2336,90 @@ pub struct Interactivity {
     pub(crate) aux_click_listeners: Vec<ClickListener>,
     pub(crate) drag_listener: Option<DragListener>,
     pub(crate) hover_listener: Option<Box<dyn Fn(&bool, &mut Window, &mut App)>>,
-    pub(crate) hover_listener_mode: HoverListenerMode,
     pub(crate) tooltip_builder: Option<TooltipBuilder>,
     pub(crate) tooltip_show_delay: Option<Duration>,
+    pub(crate) a11y_action_listeners:
+        Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
+    pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
+}
+
+impl InteractivityHandlers {
+    #[inline]
+    fn needs_element_state(&self) -> bool {
+        self.hover_style.is_some()
+            || self.group_hover_style.is_some()
+            || self.active_style.is_some()
+            || self.group_active_style.is_some()
+            || !self.click_listeners.is_empty()
+            || !self.aux_click_listeners.is_empty()
+            || self.drag_listener.is_some()
+            || self.hover_listener.is_some()
+            || self.tooltip_builder.is_some()
+    }
+
+    #[inline]
+    fn has_hover_sensitive(&self) -> bool {
+        self.hover_style.is_some()
+            || self.group_hover_style.is_some()
+            || self.hover_listener.is_some()
+            || self.tooltip_builder.is_some()
+            || self.group.is_some()
+    }
+
+    #[inline]
+    fn needs_hitbox(&self) -> bool {
+        self.group.is_some()
+            || self.tracked_focus_handle.is_some()
+            || self.hover_style.is_some()
+            || self.group_hover_style.is_some()
+            || self.hover_listener.is_some()
+            || !self.mouse_up_listeners.is_empty()
+            || !self.mouse_pressure_listeners.is_empty()
+            || !self.mouse_down_listeners.is_empty()
+            || !self.mouse_move_listeners.is_empty()
+            || !self.mouse_exit_listeners.is_empty()
+            || !self.file_drop_exit_listeners.is_empty()
+            || !self.click_listeners.is_empty()
+            || !self.aux_click_listeners.is_empty()
+            || !self.scroll_listeners.is_empty()
+            || !self.pinch_listeners.is_empty()
+            || !self.back_gesture_listeners.is_empty()
+            || self.drag_listener.is_some()
+            || !self.drop_listeners.is_empty()
+            || !self.drag_over_styles.is_empty()
+            || self.tooltip_builder.is_some()
+    }
+}
+
+/// The interactivity struct. Powers all of the general-purpose
+/// interactivity in the `Div` element.
+#[derive(Default)]
+pub struct Interactivity {
+    /// The element ID of the element. In id is required to support a stateful subset of the interactivity such as on_click.
+    pub element_id: Option<ElementId>,
+    /// Whether the element was clicked. This will only be present after layout.
+    pub active: Option<bool>,
+    /// Whether the element was hovered. This will only be present after paint if an hitbox
+    /// was created for the interactive element.
+    pub hovered: Option<bool>,
+    pub(crate) tooltip_id: Option<TooltipId>,
+    pub(crate) content_size: Size<Pixels>,
+    pub(crate) focusable: bool,
+    pub(crate) tracked_scroll_handle: Option<ScrollHandle>,
+    pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+    /// The base style of the element, before any modifications are applied
+    /// by focus, active, etc.
+    pub base_style: Box<StyleRefinement>,
+    pub(crate) hover_listener_mode: HoverListenerMode,
     pub(crate) window_control: Option<WindowControlArea>,
     pub(crate) hitbox_behavior: HitboxBehavior,
     pub(crate) tab_index: Option<isize>,
     pub(crate) tab_group: bool,
     pub(crate) tab_stop: bool,
-
-    pub(crate) a11y_action_listeners:
-        Vec<(accesskit::Action, crate::window::a11y::A11yActionListener)>,
-    pub(crate) a11y_synthetic_children: Option<Box<dyn FnOnce(&mut crate::A11ySubtreeBuilder)>>,
     pub(crate) report_active_descendant_focus: bool,
     pub(crate) override_role: Option<accesskit::Role>,
-    pub(crate) aria: AriaProperties,
+    pub(crate) handlers: Option<ArenaOrHeap<InteractivityHandlers>>,
+    pub(crate) aria: Option<ArenaOrHeap<AriaProperties>>,
 
     #[cfg(any(feature = "inspector", debug_assertions))]
     pub(crate) source_location: Option<&'static core::panic::Location<'static>>,
@@ -2322,8 +2455,13 @@ impl Interactivity {
             },
         );
 
+        let state_id = if self.needs_element_state() {
+            global_id
+        } else {
+            None
+        };
         window.with_optional_element_state::<InteractiveElementState, _>(
-            global_id,
+            state_id,
             |element_state, window| {
                 let mut element_state =
                     element_state.map(|element_state| element_state.unwrap_or_default());
@@ -2344,7 +2482,9 @@ impl Interactivity {
                 // create a new handle and store it in the element state, which lives for as
                 // as frames contain an element with this id.
                 if self.focusable
-                    && self.tracked_focus_handle.is_none()
+                    && self
+                        .handlers()
+                        .is_none_or(|handlers| handlers.tracked_focus_handle.is_none())
                     && let Some(element_state) = element_state.as_mut()
                 {
                     let mut handle = element_state
@@ -2357,13 +2497,19 @@ impl Interactivity {
                         handle = handle.tab_index(index);
                     }
 
-                    self.tracked_focus_handle = Some(handle);
+                    self.handlers_mut().tracked_focus_handle = Some(handle);
                 }
 
                 if let Some(scroll_handle) = self.tracked_scroll_handle.as_ref() {
-                    let scroll_handle_state = scroll_handle.0.borrow();
-                    self.scroll_offset = Some(scroll_handle_state.offset.clone());
-                    self.ongoing_scroll = Some(scroll_handle_state.ongoing_scroll.clone());
+                    let (offset, ongoing_scroll) = {
+                        let scroll_handle_state = scroll_handle.0.borrow();
+                        (
+                            scroll_handle_state.offset.clone(),
+                            scroll_handle_state.ongoing_scroll.clone(),
+                        )
+                    };
+                    self.scroll_offset = Some(offset);
+                    self.handlers_mut().ongoing_scroll = Some(ongoing_scroll);
                 } else if (self.base_style.overflow.x == Some(Overflow::Scroll)
                     || self.base_style.overflow.y == Some(Overflow::Scroll))
                     && let Some(element_state) = element_state.as_mut()
@@ -2374,7 +2520,7 @@ impl Interactivity {
                             .get_or_insert_with(Rc::default)
                             .clone(),
                     );
-                    self.ongoing_scroll = Some(
+                    self.handlers_mut().ongoing_scroll = Some(
                         element_state
                             .ongoing_scroll
                             .get_or_insert_with(|| Rc::new(RefCell::new(OngoingScroll::default())))
@@ -2414,7 +2560,10 @@ impl Interactivity {
             },
         );
 
-        if let Some(focus_handle) = self.tracked_focus_handle.as_ref() {
+        if let Some(focus_handle) = self
+            .handlers()
+            .and_then(|handlers| handlers.tracked_focus_handle.as_ref())
+        {
             window.set_focus_handle(focus_handle, cx);
 
             if window.a11y.is_active() {
@@ -2442,8 +2591,13 @@ impl Interactivity {
                     .set_active_descendant(global_id.accesskit_node_id());
             }
         }
+        let state_id = if self.needs_element_state() {
+            global_id
+        } else {
+            None
+        };
         window.with_optional_element_state::<InteractiveElementState, _>(
-            global_id,
+            state_id,
             |element_state, window| {
                 let mut element_state =
                     element_state.map(|element_state| element_state.unwrap_or_default());
@@ -2454,13 +2608,19 @@ impl Interactivity {
                         let clicked_state = clicked_state.borrow();
                         self.active = Some(clicked_state.element);
                     }
-                    if self.hover_style.is_some() || self.group_hover_style.is_some() {
+                    if self
+                        .handlers()
+                        .is_some_and(|h| h.hover_style.is_some() || h.group_hover_style.is_some())
+                    {
                         element_state
                             .hover_state
                             .get_or_insert_with(Default::default);
                     }
                     if let Some(active_tooltip) = element_state.active_tooltip.as_ref() {
-                        if self.tooltip_builder.is_some() {
+                        if self
+                            .handlers()
+                            .is_some_and(|handlers| handlers.tooltip_builder.is_some())
+                        {
                             self.tooltip_id = set_tooltip_on_window(active_tooltip, window);
                         } else {
                             // If there is no longer a tooltip builder, remove the active tooltip.
@@ -2483,11 +2643,9 @@ impl Interactivity {
                             } else {
                                 None
                             };
-                            if self.hover_style.is_some()
-                                || self.group_hover_style.is_some()
-                                || self.hover_listener.is_some()
-                                || self.tooltip_builder.is_some()
-                                || self.group.is_some()
+                            if self
+                                .handlers()
+                                .is_some_and(InteractivityHandlers::has_hover_sensitive)
                             {
                                 window.next_frame.hover_sensitive_bounds.push(bounds);
                             }
@@ -2509,27 +2667,10 @@ impl Interactivity {
         self.hitbox_behavior != HitboxBehavior::Normal
             || self.window_control.is_some()
             || style.mouse_cursor.is_some()
-            || self.group.is_some()
             || self.scroll_offset.is_some()
-            || self.tracked_focus_handle.is_some()
-            || self.hover_style.is_some()
-            || self.group_hover_style.is_some()
-            || self.hover_listener.is_some()
-            || !self.mouse_up_listeners.is_empty()
-            || !self.mouse_pressure_listeners.is_empty()
-            || !self.mouse_down_listeners.is_empty()
-            || !self.mouse_move_listeners.is_empty()
-            || !self.mouse_exit_listeners.is_empty()
-            || !self.file_drop_exit_listeners.is_empty()
-            || !self.click_listeners.is_empty()
-            || !self.aux_click_listeners.is_empty()
-            || !self.scroll_listeners.is_empty()
-            || self.has_pinch_listeners()
-            || !self.back_gesture_listeners.is_empty()
-            || self.drag_listener.is_some()
-            || !self.drop_listeners.is_empty()
-            || !self.drag_over_styles.is_empty()
-            || self.tooltip_builder.is_some()
+            || self
+                .handlers()
+                .is_some_and(InteractivityHandlers::needs_hitbox)
             || window.is_inspector_picking(cx)
     }
 
@@ -2625,8 +2766,13 @@ impl Interactivity {
         f: impl FnOnce(&Style, &mut Window, &mut App),
     ) {
         self.hovered = hitbox.map(|hitbox| hitbox.is_hovered(window));
+        let state_id = if self.needs_element_state() {
+            global_id
+        } else {
+            None
+        };
         window.with_optional_element_state::<InteractiveElementState, _>(
-            global_id,
+            state_id,
             |element_state, window| {
                 let mut element_state =
                     element_state.map(|element_state| element_state.unwrap_or_default());
@@ -2666,7 +2812,10 @@ impl Interactivity {
                                         // sibling groups every container would then sort ahead of
                                         // every item, and `focus_next` from a container would jump
                                         // to the first item in the whole window instead of its own.
-                                        if let Some(focus_handle) = &self.tracked_focus_handle {
+                                        if let Some(focus_handle) = self
+                                            .handlers()
+                                            .and_then(|h| h.tracked_focus_handle.as_ref())
+                                        {
                                             window.next_frame.tab_stops.insert(focus_handle);
                                         }
                                         if let Some(hitbox) = hitbox {
@@ -2685,7 +2834,9 @@ impl Interactivity {
                                                 }
                                             }
 
-                                            if let Some(group) = self.group.clone() {
+                                            if let Some(group) =
+                                                self.handlers().and_then(|h| h.group.clone())
+                                            {
                                                 GroupHitboxes::push(group, hitbox.id, cx);
                                             }
 
@@ -2709,10 +2860,12 @@ impl Interactivity {
 
                                         if window.a11y.is_active() {
                                             if let Some(global_id) = global_id {
-                                                if !self.a11y_action_listeners.is_empty() {
+                                                if let Some(handlers) = self.handlers.as_deref_mut()
+                                                    && !handlers.a11y_action_listeners.is_empty()
+                                                {
                                                     let node_id = global_id.accesskit_node_id();
                                                     for (action, listener) in
-                                                        self.a11y_action_listeners.drain(..)
+                                                        handlers.a11y_action_listeners.drain(..)
                                                     {
                                                         window.on_a11y_action(
                                                             node_id, action, listener,
@@ -2732,7 +2885,9 @@ impl Interactivity {
                                                 cx,
                                             );
 
-                                            if let Some(group) = self.group.as_ref() {
+                                            if let Some(group) =
+                                                self.handlers().and_then(|h| h.group.as_ref())
+                                            {
                                                 GroupHitboxes::pop(group, cx);
                                             }
                                         }
@@ -2872,7 +3027,12 @@ impl Interactivity {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let is_focused = self
+        let base_mouse_cursor = self.base_style.as_ref().mouse_cursor;
+        let Some(handlers) = self.handlers.as_deref_mut() else {
+            return;
+        };
+
+        let is_focused = handlers
             .tracked_focus_handle
             .as_ref()
             .map(|handle| handle.is_focused(window))
@@ -2881,7 +3041,7 @@ impl Interactivity {
         // If this element can be focused, register a mouse down listener
         // that will automatically transfer focus when hitting the element.
         // This behavior can be suppressed by using `cx.prevent_default()`.
-        if let Some(focus_handle) = self.tracked_focus_handle.clone() {
+        if let Some(focus_handle) = handlers.tracked_focus_handle.clone() {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble
@@ -2896,75 +3056,75 @@ impl Interactivity {
             });
         }
 
-        for listener in self.mouse_down_listeners.drain(..) {
+        for listener in handlers.mouse_down_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.mouse_up_listeners.drain(..) {
+        for listener in handlers.mouse_up_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.mouse_pressure_listeners.drain(..) {
+        for listener in handlers.mouse_pressure_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &MousePressureEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.mouse_move_listeners.drain(..) {
+        for listener in handlers.mouse_move_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.mouse_exit_listeners.drain(..) {
+        for listener in handlers.mouse_exit_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &MouseExitEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.file_drop_exit_listeners.drain(..) {
+        for listener in handlers.file_drop_exit_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &FileDropEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.scroll_listeners.drain(..) {
+        for listener in handlers.scroll_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.pinch_listeners.drain(..) {
+        for listener in handlers.pinch_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &PinchEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        for listener in self.back_gesture_listeners.drain(..) {
+        for listener in handlers.back_gesture_listeners.drain(..) {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
             })
         }
 
-        if self.hover_style.is_some()
-            || self.base_style.mouse_cursor.is_some()
-            || cx.active_drag.is_some() && !self.drag_over_styles.is_empty()
+        if handlers.hover_style.is_some()
+            || base_mouse_cursor.is_some()
+            || cx.active_drag.is_some() && !handlers.drag_over_styles.is_empty()
         {
             let hitbox = hitbox.clone();
-            let hover_state = self.hover_style.as_ref().and_then(|_| {
+            let hover_state = handlers.hover_style.as_ref().and_then(|_| {
                 element_state
                     .as_ref()
                     .and_then(|state| state.hover_state.as_ref())
@@ -2986,7 +3146,7 @@ impl Interactivity {
             });
         }
 
-        if let Some(group_hover) = self.group_hover_style.as_ref() {
+        if let Some(group_hover) = handlers.group_hover_style.as_ref() {
             if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
                 let hover_state = element_state
                     .as_ref()
@@ -3009,13 +3169,13 @@ impl Interactivity {
             }
         }
 
-        let drag_cursor_style = self.base_style.as_ref().mouse_cursor;
+        let drag_cursor_style = base_mouse_cursor;
 
-        let mut drag_listener = mem::take(&mut self.drag_listener);
-        let drop_listeners = mem::take(&mut self.drop_listeners);
-        let click_listeners = mem::take(&mut self.click_listeners);
-        let aux_click_listeners = mem::take(&mut self.aux_click_listeners);
-        let can_drop_predicate = mem::take(&mut self.can_drop_predicate);
+        let mut drag_listener = mem::take(&mut handlers.drag_listener);
+        let drop_listeners = mem::take(&mut handlers.drop_listeners);
+        let click_listeners = mem::take(&mut handlers.click_listeners);
+        let aux_click_listeners = mem::take(&mut handlers.aux_click_listeners);
+        let can_drop_predicate = mem::take(&mut handlers.can_drop_predicate);
 
         if !drop_listeners.is_empty() {
             let hitbox = hitbox.clone();
@@ -3244,7 +3404,7 @@ impl Interactivity {
                 });
             }
 
-            if let Some(hover_listener) = self.hover_listener.take() {
+            if let Some(hover_listener) = handlers.hover_listener.take() {
                 let was_hovered = element_state
                     .hover_listener_state
                     .get_or_insert_with(Default::default)
@@ -3298,7 +3458,7 @@ impl Interactivity {
                 });
             }
 
-            if let Some(tooltip_builder) = self.tooltip_builder.take() {
+            if let Some(tooltip_builder) = handlers.tooltip_builder.take() {
                 let active_tooltip = element_state
                     .active_tooltip
                     .get_or_insert_with(Default::default)
@@ -3339,7 +3499,7 @@ impl Interactivity {
                     check_is_hovered,
                     check_is_hovered_during_prepaint,
                     long_press_tooltip_active,
-                    self.tooltip_show_delay,
+                    handlers.tooltip_show_delay,
                     window,
                 );
             }
@@ -3347,7 +3507,7 @@ impl Interactivity {
             // Cortana: only track active click visuals when the element actually has an active
             // or group-active style, and notify only the owning view so clicks don't wipe every
             // `.cached(...)` pane in the window.
-            if self.active_style.is_some() || self.group_active_style.is_some() {
+            if handlers.active_style.is_some() || handlers.group_active_style.is_some() {
                 let current_view = window.current_view();
                 let active_state = element_state
                     .clicked_state
@@ -3365,7 +3525,7 @@ impl Interactivity {
                 }
 
                 {
-                    let active_group_hitbox = self
+                    let active_group_hitbox = handlers
                         .group_active_style
                         .as_ref()
                         .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
@@ -3390,11 +3550,14 @@ impl Interactivity {
     }
 
     fn paint_keyboard_listeners(&mut self, window: &mut Window, _cx: &mut App) {
-        let key_down_listeners = mem::take(&mut self.key_down_listeners);
-        let key_up_listeners = mem::take(&mut self.key_up_listeners);
-        let modifiers_changed_listeners = mem::take(&mut self.modifiers_changed_listeners);
-        let action_listeners = mem::take(&mut self.action_listeners);
-        if let Some(context) = self.key_context.clone() {
+        let Some(handlers) = self.handlers.as_deref_mut() else {
+            return;
+        };
+        let key_down_listeners = mem::take(&mut handlers.key_down_listeners);
+        let key_up_listeners = mem::take(&mut handlers.key_up_listeners);
+        let modifiers_changed_listeners = mem::take(&mut handlers.modifiers_changed_listeners);
+        let action_listeners = mem::take(&mut handlers.action_listeners);
+        if let Some(context) = handlers.key_context.clone() {
             window.set_key_context(context);
         }
 
@@ -3423,8 +3586,8 @@ impl Interactivity {
 
     fn paint_hover_group_handler(&self, window: &mut Window, cx: &mut App) {
         let group_hitbox = self
-            .group_hover_style
-            .as_ref()
+            .handlers()
+            .and_then(|handlers| handlers.group_hover_style.as_ref())
             .and_then(|group_hover| GroupHitboxes::get(&group_hover.group, cx));
 
         if let Some(group_hitbox) = group_hitbox {
@@ -3447,7 +3610,7 @@ impl Interactivity {
         _cx: &mut App,
     ) {
         if let Some(scroll_offset) = self.scroll_offset.clone() {
-            let ongoing_scroll = self.ongoing_scroll.clone();
+            let ongoing_scroll = self.handlers().and_then(|h| h.ongoing_scroll.clone());
             let overflow = style.overflow;
             let allow_concurrent_scroll = style.allow_concurrent_scroll;
             let restrict_scroll_to_axis = style.restrict_scroll_to_axis;
@@ -3531,20 +3694,29 @@ impl Interactivity {
         let mut style = Style::default();
         style.refine(&self.base_style);
 
-        if let Some(focus_handle) = self.tracked_focus_handle.as_ref() {
-            if let Some(in_focus_style) = self.in_focus_style.as_ref()
+        let Some(handlers) = self.handlers() else {
+            if hitbox.is_some()
+                && let Some(drag) = cx.active_drag.as_ref()
+            {
+                style.mouse_cursor = drag.cursor_style;
+            }
+            return style;
+        };
+
+        if let Some(focus_handle) = handlers.tracked_focus_handle.as_ref() {
+            if let Some(in_focus_style) = handlers.in_focus_style.as_ref()
                 && focus_handle.within_focused(window, cx)
             {
                 style.refine(in_focus_style);
             }
 
-            if let Some(focus_style) = self.focus_style.as_ref()
+            if let Some(focus_style) = handlers.focus_style.as_ref()
                 && focus_handle.is_focused(window)
             {
                 style.refine(focus_style);
             }
 
-            if let Some(focus_visible_style) = self.focus_visible_style.as_ref()
+            if let Some(focus_visible_style) = handlers.focus_visible_style.as_ref()
                 && focus_handle.is_focused(window)
                 && window.last_input_was_keyboard()
             {
@@ -3553,7 +3725,7 @@ impl Interactivity {
         }
 
         if !cx.has_active_drag() {
-            if let Some(group_hover) = self.group_hover_style.as_ref() {
+            if let Some(group_hover) = handlers.group_hover_style.as_ref() {
                 let is_group_hovered =
                     if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
                         !window.last_input_was_touch() && group_hitbox_id.is_hovered(window)
@@ -3573,7 +3745,7 @@ impl Interactivity {
                 }
             }
 
-            if let Some(hover_style) = self.hover_style.as_ref() {
+            if let Some(hover_style) = handlers.hover_style.as_ref() {
                 let is_hovered = if let Some(hitbox) = hitbox {
                     !window.last_input_was_touch() && hitbox.is_hovered(window)
                 } else if let Some(element_state) = element_state.as_ref() {
@@ -3596,12 +3768,12 @@ impl Interactivity {
         if let Some(hitbox) = hitbox {
             if let Some(drag) = cx.active_drag.take() {
                 let mut can_drop = true;
-                if let Some(can_drop_predicate) = &self.can_drop_predicate {
+                if let Some(can_drop_predicate) = &handlers.can_drop_predicate {
                     can_drop = can_drop_predicate(drag.value.as_ref(), window, cx);
                 }
 
                 if can_drop {
-                    for (state_type, group_drag_style) in &self.group_drag_over_styles {
+                    for (state_type, group_drag_style) in &handlers.group_drag_over_styles {
                         if let Some(group_hitbox_id) =
                             GroupHitboxes::get(&group_drag_style.group, cx)
                             && *state_type == drag.value.as_ref().type_id()
@@ -3611,7 +3783,7 @@ impl Interactivity {
                         }
                     }
 
-                    for (state_type, build_drag_over_style) in &self.drag_over_styles {
+                    for (state_type, build_drag_over_style) in &handlers.drag_over_styles {
                         if *state_type == drag.value.as_ref().type_id() && hitbox.is_hovered(window)
                         {
                             style.refine(&build_drag_over_style(drag.value.as_ref(), window, cx));
@@ -3624,18 +3796,19 @@ impl Interactivity {
             }
         }
 
-        if let Some(element_state) = element_state {
-            let clicked_state = element_state
-                .clicked_state
-                .get_or_insert_with(Default::default)
-                .borrow();
+        if (handlers.active_style.is_some() || handlers.group_active_style.is_some())
+            && let Some(clicked_state) = element_state
+                .as_ref()
+                .and_then(|state| state.clicked_state.as_ref())
+        {
+            let clicked_state = clicked_state.borrow();
             if clicked_state.group
-                && let Some(group) = self.group_active_style.as_ref()
+                && let Some(group) = handlers.group_active_style.as_ref()
             {
                 style.refine(&group.style)
             }
 
-            if let Some(active_style) = self.active_style.as_ref()
+            if let Some(active_style) = handlers.active_style.as_ref()
                 && clicked_state.element
             {
                 style.refine(active_style)
@@ -3646,77 +3819,83 @@ impl Interactivity {
     }
 
     pub(crate) fn write_a11y_info(&self, node: &mut accesskit::Node) {
-        if let Some(id) = &self.aria.author_id {
-            node.set_author_id(id.to_string());
+        if let Some(aria) = self.aria() {
+            if let Some(id) = &aria.author_id {
+                node.set_author_id(id.to_string());
+            }
+            if let Some(label) = &aria.label {
+                node.set_label(label.to_string());
+            }
+            if let Some(description) = &aria.description {
+                node.set_description(description.to_string());
+            }
+            if let Some(keyshortcuts) = &aria.keyshortcuts {
+                node.set_keyboard_shortcut(keyshortcuts.to_string());
+            }
+            if let Some(selected) = aria.selected {
+                node.set_selected(selected);
+            }
+            if let Some(expanded) = aria.expanded {
+                node.set_expanded(expanded);
+            }
+            if let Some(toggled) = aria.toggled {
+                node.set_toggled(toggled);
+            }
+            if let Some(value) = aria.numeric_value {
+                node.set_numeric_value(value);
+            }
+            if let Some(value) = aria.min_numeric_value {
+                node.set_min_numeric_value(value);
+            }
+            if let Some(value) = aria.max_numeric_value {
+                node.set_max_numeric_value(value);
+            }
+            if let Some(step) = aria.numeric_value_step {
+                node.set_numeric_value_step(step);
+            }
+            if let Some(value) = &aria.value {
+                node.set_value(value.to_string());
+            }
+            if let Some(placeholder) = &aria.placeholder {
+                node.set_placeholder(placeholder.to_string());
+            }
+            if let Some(orientation) = aria.orientation {
+                node.set_orientation(orientation);
+            }
+            if let Some(level) = aria.level {
+                node.set_level(level);
+            }
+            if let Some(position) = aria.position_in_set {
+                node.set_position_in_set(position);
+            }
+            if let Some(size) = aria.size_of_set {
+                node.set_size_of_set(size);
+            }
+            if let Some(index) = aria.row_index {
+                node.set_row_index(index);
+            }
+            if let Some(index) = aria.column_index {
+                node.set_column_index(index);
+            }
+            if let Some(count) = aria.row_count {
+                node.set_row_count(count);
+            }
+            if let Some(count) = aria.column_count {
+                node.set_column_count(count);
+            }
         }
-        if let Some(label) = &self.aria.label {
-            node.set_label(label.to_string());
-        }
-        if let Some(description) = &self.aria.description {
-            node.set_description(description.to_string());
-        }
-        if let Some(keyshortcuts) = &self.aria.keyshortcuts {
-            node.set_keyboard_shortcut(keyshortcuts.to_string());
-        }
-        if let Some(selected) = self.aria.selected {
-            node.set_selected(selected);
-        }
-        if let Some(expanded) = self.aria.expanded {
-            node.set_expanded(expanded);
-        }
-        if let Some(toggled) = self.aria.toggled {
-            node.set_toggled(toggled);
-        }
-        if let Some(value) = self.aria.numeric_value {
-            node.set_numeric_value(value);
-        }
-        if let Some(value) = self.aria.min_numeric_value {
-            node.set_min_numeric_value(value);
-        }
-        if let Some(value) = self.aria.max_numeric_value {
-            node.set_max_numeric_value(value);
-        }
-        if let Some(step) = self.aria.numeric_value_step {
-            node.set_numeric_value_step(step);
-        }
-        if let Some(value) = &self.aria.value {
-            node.set_value(value.to_string());
-        }
-        if let Some(placeholder) = &self.aria.placeholder {
-            node.set_placeholder(placeholder.to_string());
-        }
-        if let Some(orientation) = self.aria.orientation {
-            node.set_orientation(orientation);
-        }
-        if let Some(level) = self.aria.level {
-            node.set_level(level);
-        }
-        if let Some(position) = self.aria.position_in_set {
-            node.set_position_in_set(position);
-        }
-        if let Some(size) = self.aria.size_of_set {
-            node.set_size_of_set(size);
-        }
-        if let Some(index) = self.aria.row_index {
-            node.set_row_index(index);
-        }
-        if let Some(index) = self.aria.column_index {
-            node.set_column_index(index);
-        }
-        if let Some(count) = self.aria.row_count {
-            node.set_row_count(count);
-        }
-        if let Some(count) = self.aria.column_count {
-            node.set_column_count(count);
-        }
-        if !self.click_listeners.is_empty() {
-            node.add_action(accesskit::Action::Click);
-        }
-        if self.tracked_focus_handle.is_some() || self.focusable {
+        if let Some(handlers) = self.handlers() {
+            if !handlers.click_listeners.is_empty() {
+                node.add_action(accesskit::Action::Click);
+            }
+            if handlers.tracked_focus_handle.is_some() || self.focusable {
+                node.add_action(accesskit::Action::Focus);
+            }
+            for (action, _) in &handlers.a11y_action_listeners {
+                node.add_action(*action);
+            }
+        } else if self.focusable {
             node.add_action(accesskit::Action::Focus);
-        }
-        for (action, _) in &self.a11y_action_listeners {
-            node.add_action(*action);
         }
     }
 }

@@ -187,8 +187,11 @@ quickjs-jit-core = { opt-level = 3 }
 cap-std = { opt-level = 3 }
 
 # Stripping the symbol table costs no build time and removes about a quarter of
-# a release binary (`gpui-shell`: 106 MB to 78 MB on Linux x86_64).
+# a release binary (`gpui-shell`: 106 MB to 78 MB on Linux x86_64). Thin LTO
+# enables cross-crate inlining across `gpui-pre`, `gpui-base`, `gpui-component`,
+# `taffy`, and `cosmic-text` while keeping parallel linking.
 [profile.release]
+lto = "thin"
 strip = "symbols"
 
 [workspace.metadata.typos]
