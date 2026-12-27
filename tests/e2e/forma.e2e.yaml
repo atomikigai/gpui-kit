@@ -1,0 +1,65 @@
+schema_version: 2
+id: forma
+adapter: desktop
+timeout_ms: 600000
+covers:
+  - "examples/forma/**"
+  - "Cargo.toml"
+  - "Cargo.lock"
+setup:
+  - run: ["wyrm", "build", "--locked", "-p", "forma", "--release", "--target-dir", "${repo}/target"]
+    timeout_ms: 600000
+display:
+  backend: wayland_only
+  width: 1000
+  height: 650
+launch:
+  command: ["${repo}/target/release/forma"]
+  exits: true
+steps:
+  - expect button "Crear pase" [disabled]
+  - expect checkbox "Mostrar cargo" [checked]
+  - fill textbox "Nombre completo" = Lucía Muñoz
+  - expect label "Lucía Muñoz" in group "Vista previa"
+  - expect button "Crear pase" [!disabled]
+  - press Tab
+  - expect textbox "Cargo" [focused]
+  - type Diseñadora de producto
+  - expect label "Diseñadora de producto" in group "Vista previa"
+  - click checkbox "Mostrar cargo"
+  - expect checkbox "Mostrar cargo" [!checked]
+  - expect gone label "Diseñadora de producto"
+  - screenshot sin-cargo
+  # The native checkbox preserves input focus on pointer activation.
+  - press Tab
+  - press space
+  - expect checkbox "Mostrar cargo" [checked]
+  - expect label "Diseñadora de producto" in group "Vista previa"
+  - screenshot formulario
+  - expect_visual:
+      before: sin-cargo
+      after: formulario
+      region: [470, 517, 230, 26]
+      expect: changed
+  - click button "Crear pase" in group "Formulario"
+  - expect label "Pase creado"
+  - expect gone group "Formulario"
+  - expect label "Lucía Muñoz" in group "Vista previa"
+  - screenshot emitido
+  - expect_visual:
+      before: formulario
+      after: emitido
+      region: [455, 188, 490, 410]
+      expect: unchanged
+  - click button "Editar datos"
+  - expect textbox "Cargo" = Diseñadora de producto
+  - fill textbox "Nombre completo" = Iván Pérez
+  - press Return
+  - expect label "Pase creado"
+  - expect label "Iván Pérez" in group "Vista previa"
+  - click button "Restablecer"
+  - expect button "Crear pase" [disabled]
+  - expect label "Tu nombre" in group "Vista previa"
+  - expect label "Tu cargo" in group "Vista previa"
+  - click button "Cerrar"
+  - run: {run: ["cat", "${work}/app.log"], expect_not_contains: "panicked"}

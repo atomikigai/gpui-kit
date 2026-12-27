@@ -3327,6 +3327,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "forma"
+version = "0.13.0"
+dependencies = [
+ "gpui-kit",
+]
+
+[[package]]
 name = "fps_monitor"
 version = "0.13.0"
 dependencies = [

@@ -1,0 +1,15 @@
+[package]
+name = "forma"
+description = "Live event pass editor and preview."
+version = "0.13.0"
+publish = false
+edition.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+gpui-fast = ["gpui-kit/gpui-fast"]

@@ -16,6 +16,7 @@ members = [
     "examples/app_assets",
     "examples/fps_monitor",
     "examples/hello_world",
+    "examples/forma",
     "examples/input",
     "examples/editor",
     "examples/syntect",
